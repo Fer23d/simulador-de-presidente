@@ -54,3 +54,10 @@ test('botoes mostram os outros dois modos', () => {
   assert.match(html, /data-mode="city"/);
   assert.doesNotMatch(html, /data-mode="presidency"/);
 });
+
+test('o painel importa trocarDeModo (sem isso o botao de trocar de modo quebra com ReferenceError)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/ui/dashboard.js', import.meta.url), 'utf8');
+  const importBlock = source.match(/import \{([^}]*)\} from '\.\.\/core\/game-state\.js[^']*';/)?.[1] ?? '';
+  assert.match(importBlock, /\btrocarDeModo\b/);
+});

@@ -208,6 +208,7 @@ import {
   dispensarHistoria,
   registrarEventoHistorico,
   updatePlayerProfile,
+  trocarDeModo,
 } from '../core/game-state.js?v=2026-11-24-war-online';
 
 const STORAGE_KEY = 'simulador-presidente-state-v1';
