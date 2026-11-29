@@ -3,7 +3,7 @@ import { WAR_COUNTRY_COUNT } from '../data/war_countries.js';
 import { BOT_DIFFICULTIES } from '../core/war_ai.js';
 import { getBattleOdds } from '../core/war_odds.js';
 import { modeSwitchBar, modeSwitchRow } from './mode_switch_ui.js';
-import { allCountries, canAttackTerritory, getAdjacentAttackOrigins, getAdjacentAttackTargets, getCompetitivePlayer, getCountryOwner, getCurrentMissionPlayer, getMissionProgress, getRegionLabel, territoryCounts } from '../core/mission_mode.js';
+import { COMPETITIVE_COLORS, COMPETITIVE_COLOR_NAMES, allCountries, canAttackTerritory, getAdjacentAttackOrigins, getAdjacentAttackTargets, getCompetitivePlayer, getCountryOwner, getCurrentMissionPlayer, getMissionProgress, getRegionLabel, territoryCounts } from '../core/mission_mode.js';
 
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const isWarPhase = (state) => !state?.city && !state?.is_wasteland;
@@ -62,15 +62,29 @@ function battleDiceHtml(battle) {
   return `<div class="war-dice-pair war-dice-compare"><div class="war-dice-side" aria-label="Dados de ataque ${attack.join(', ')}">${attackHtml}</div><b>×</b><div class="war-dice-side war-die-defense" aria-label="Dados de defesa ${defense.join(', ') || 'nenhum'}">${defenseHtml}</div></div>`;
 }
 
-function setupView(state, ui) {
-  const style = ui.setupMode ?? 'local';
+// Seletor de cor de um jogador: o botao marcado e a cor dele; clicar numa cor que outro jogador usa troca as duas.
+function colorPicker(index) {
+  return `<span class="war-colors" data-war-colors="${index}" role="group" aria-label="Cor do jogador ${index + 1}">${COMPETITIVE_COLORS.map((hex, i) => `<button type="button" class="war-swatch" data-action="war-color" data-player="${index}" data-color="${hex}" style="--swatch:${hex}" aria-pressed="${i === index}" aria-label="${COMPETITIVE_COLOR_NAMES[i]}" title="${COMPETITIVE_COLOR_NAMES[i]}"></button>`).join('')}</span>`;
+}
+
+// Fim da partida: a missao de cada jogador e o quanto ele tinha cumprido.
+function missionsReveal(state, mode) {
+  const rows = mode.players.filter((item) => item.mission && item.mission.kind !== 'secret').map((item) => {
+    const progress = getMissionProgress(state, item.id);
+    return `<li class="${item.id === mode.winnerId ? 'is-winner' : ''}" style="--command-color:${escape(item.color)}"><i></i><div><strong>${escape(item.name)}${item.id === mode.winnerId ? ' · venceu' : ''}</strong><span>${escape(item.mission.title)}: ${escape(item.mission.description)}</span><small>${escape(progress.label)}</small></div></li>`;
+  }).join('');
+  return rows ? `<div class="war-reveal"><h3>Missões reveladas</h3><ul>${rows}</ul></div>` : '';
+}
+
+function setupView(state, ui) {  const style = ui.setupMode ?? 'local';
   if (ui.online) return onlineView(ui.online);
   const chooser = `<label class="war-field">Como jogar<select data-war-style><option value="local" ${style === 'local' ? 'selected' : ''}>Neste dispositivo</option><option value="bots" ${style === 'bots' ? 'selected' : ''}>Contra IA</option><option value="online" ${style === 'online' ? 'selected' : ''}>Online por link</option></select></label>`;
   if (style === 'online') return `<section class="war-panel war-setup"><p class="eyebrow">SALA ONLINE · 2–6 PESSOAS</p><h2>Convide seus amigos.</h2>${chooser}<label class="war-field">Seu nome<input data-war-online-name maxlength="32" value="${escape(state.playerProfile?.name ?? '')}" placeholder="Seu nome"></label><button class="primary-action" data-action="war-online-create">CRIAR SALA E GERAR LINK</button><label class="war-field">Já tem um convite?<input data-war-invite placeholder="Cole o link da sala" type="url"></label><button class="quiet-action" data-action="war-online-join">ENTRAR COM LINK</button><p class="war-fine">Cada jogador usa seu dispositivo. O criador precisa manter esta aba aberta; a partida online dura enquanto a sala existir.</p>${ui.setupError ? `<p role="alert">${escape(ui.setupError)}</p>` : ''}</section>`;
   return `<section class="war-panel war-setup"><p class="eyebrow">02 — PREPARE A PARTIDA</p><h2>Cada jogador.<br>Uma missão secreta.</h2><p>${WAR_COUNTRY_COUNT} países. Quem cumprir seu objetivo primeiro vence.</p>${chooser}
     ${style === 'bots' ? `<label class="war-field">Dificuldade<select data-war-difficulty>${Object.entries(BOT_DIFFICULTIES).map(([id, item]) => `<option value="${id}" ${id === 'medium' ? 'selected' : ''}>${item.label} — ${item.description}</option>`).join('')}</select></label><p class="war-fine">Você enfrenta de 1 a 5 bots. Todos usam o mesmo dado e têm as mesmas chances de conquista.</p>` : ''}
+    <p class="war-fine">Escolha a cor de cada jogador no mapa:</p>
     <label class="war-field">Jogadores <select data-war-count aria-label="Quantidade de jogadores">${[2, 3, 4, 5, 6].map((count) => `<option value="${count}">${count} jogadores</option>`).join('')}</select></label>
-    <div class="war-names">${Array.from({ length: 6 }, (_, index) => `<label class="war-field" data-war-name-row="${index}" ${index > (style === 'bots' ? 0 : 1) ? 'hidden' : ''}>Jogador ${index + 1}<input data-war-name="${index}" maxlength="32" value="${index === 0 ? escape(state.playerProfile?.name ?? '') : style === 'bots' ? 'Bot ' + index : ''}" placeholder="Jogador ${index + 1}"></label>`).join('')}</div>
+    <div class="war-names">${Array.from({ length: 6 }, (_, index) => `<label class="war-field" data-war-name-row="${index}" ${index > (style === 'bots' ? 0 : 1) ? 'hidden' : ''}>Jogador ${index + 1}<input data-war-name="${index}" maxlength="32" value="${index === 0 ? escape(state.playerProfile?.name ?? '') : style === 'bots' ? 'Bot ' + index : ''}" placeholder="Jogador ${index + 1}">${colorPicker(index)}</label>`).join('')}</div>
     <button type="button" class="primary-action" data-action="war-start">SORTEAR MISSÕES E COMEÇAR</button><p class="war-fine">Os territórios são distribuídos igualmente. A missão só aparece quando seu dono assume o turno.</p></section>`;
 }
 
@@ -114,7 +128,7 @@ function turnView(state, ui) {
   const stationed = Number(mode.troopsByCountry?.[selected?.id]) || 0;
   const isFortified = Boolean(mode.fortifiedCountries?.[selected?.id]);
   const deadlineMs = mode.turnDeadline ? Math.max(0, mode.turnDeadline - Date.now()) : null;
-  if (winner) return `<section class="war-panel war-victory"><p class="eyebrow">MISSÃO CUMPRIDA</p><h2>${escape(winner.name)} venceu!</h2><p>${escape(winner.mission.description)}</p><p>Vitória na rodada ${mode.turnNumber}.</p><button type="button" class="primary-action" data-action="war-new">JOGAR NOVAMENTE</button>${modeSwitchRow(state)}</section>`;
+  if (winner) return `<section class="war-panel war-victory"><p class="eyebrow">MISSÃO CUMPRIDA</p><h2>${escape(winner.name)} venceu!</h2><p>${escape(winner.mission.description)}</p><p>Vitória na rodada ${mode.turnNumber}.</p>${missionsReveal(state, mode)}<button type="button" class="primary-action" data-action="war-new">JOGAR NOVAMENTE</button>${modeSwitchRow(state)}</section>`;
   return `<section class="war-panel" style="--command-color:${escape(player.color)}"><p class="eyebrow">02 — TURNO ATUAL</p><h2>${escape(player.name)}</h2><div class="war-turn-clock" data-turn-deadline="${mode.turnDeadline ?? ''}" data-turn-limit="${mode.turnLimitSeconds}">${deadlineMs === null ? 'TEMPO: 60s' : `TEMPO: ${Math.ceil(deadlineMs / 1000)}s`}</div><p class="war-reinforcement-copy">Reforços nesta rodada: <strong>${mode.troopsPerTurn - mode.mobilizedThisTurn} / ${mode.troopsPerTurn}</strong> · colocados: ${mode.mobilizedThisTurn}</p><p class="war-turn-status">${player.isBot ? 'IA ' + BOT_DIFFICULTIES[mode.difficulty].label + ': planejando a ofensiva…' : !mayPlay ? 'Aguarde seu turno ou a reconexão dos jogadores.' : mode.actionUsed ? 'Você pode atacar novamente enquanto houver tropas e tempo.' : 'Selecione um território rival e escolha de onde sairá o ataque.'}</p>
     <button type="button" class="quiet-action war-secret-button" data-action="war-mission" aria-expanded="${Boolean(missionVisible)}">${missionVisible ? 'OCULTAR MISSÃO' : 'REVELAR MINHA MISSÃO'}</button>
     ${missionVisible ? `<div class="war-secret"><h3>${escape(viewer?.mission.title)}</h3><p>${escape(viewer?.mission.description)}</p><strong>${escape(progress.label)}</strong></div>` : '<p class="war-fine">Missão protegida. Revele apenas o seu objetivo.</p>'}

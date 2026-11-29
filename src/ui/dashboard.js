@@ -3906,13 +3906,23 @@ export function mountDashboard(root) {
       }
       if (action === 'war-online-leave') { leaveOnline(); render(); return; }
       if (action === 'war-online-start') { onlineSession?.start(); return; }
+      if (action === 'war-color') {
+        const group = control.closest('[data-war-colors]');
+        const current = group?.querySelector('[aria-pressed="true"]')?.dataset.color;
+        const taken = [...root.querySelectorAll('[data-war-colors]')].find((other) => other !== group && other.querySelector('[aria-pressed="true"]')?.dataset.color === control.dataset.color);
+        const paint = (box, color) => box.querySelectorAll('[data-color]').forEach((swatch) => swatch.setAttribute('aria-pressed', String(swatch.dataset.color === color)));
+        if (taken && current) paint(taken, current);
+        if (group) paint(group, control.dataset.color);
+        return;
+      }
       if (action === 'war-start') {
         const count = Number(root.querySelector('[data-war-count]')?.value) || 2;
         const names = [...root.querySelectorAll('[data-war-name]')].slice(0, count).map((input) => input.value.trim());
         mapUi = { region: 'world', zoom: 1, missionVisible: false, selected: null };
         const playStyle = root.querySelector('[data-war-style]')?.value ?? 'local';
         const difficulty = root.querySelector('[data-war-difficulty]')?.value ?? 'medium';
-        commit(startMissionMatch(state, count, names, Math.random, { playStyle, difficulty }));
+        const colors = [...root.querySelectorAll('[data-war-colors]')].slice(0, count).map((group) => group.querySelector('[aria-pressed="true"]')?.dataset.color);
+        commit(startMissionMatch(state, count, names, Math.random, { playStyle, difficulty, colors }));
         return;
       }
       if (action === 'war-new') {

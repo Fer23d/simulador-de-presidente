@@ -18,6 +18,21 @@ export const COMPETITIVE_COLORS = Object.freeze([
   '#ff8c42',
 ]);
 
+export const COMPETITIVE_COLOR_NAMES = Object.freeze(['Verde', 'Azul', 'Rosa', 'Amarelo', 'Roxo', 'Laranja']);
+
+// Cor de cada jogador: usa a pedida quando e da paleta e ainda nao foi tomada; o resto recebe as cores livres, em ordem.
+export function assignPlayerColors(count, requested = []) {
+  const used = new Set();
+  const picked = Array.from({ length: count }, (_, index) => {
+    const color = String(requested?.[index] ?? '').toLowerCase();
+    if (!COMPETITIVE_COLORS.includes(color) || used.has(color)) return null;
+    used.add(color);
+    return color;
+  });
+  const free = COMPETITIVE_COLORS.filter((color) => !used.has(color));
+  return picked.map((color) => color ?? free.shift());
+}
+
 const REGION_IDS = Object.freeze({
   americas: new Set('arg bol bra can chl col cri cub dma dom ecu slv grd gtm guy hnd hti jam mex nic pan pry per lca vct sur tto ury usa ven atg bhs brb blz kna'.split(' ')),
   europe: new Set('alb and aut bel bih blr bgr hrv cyp cze dnk est fin fra deu grc hun isl irl ita lva lie ltu lux mlt mda mco mne nld mkd nor pol prt rou rus smr srb svk svn esp swe che tur ukr gbr vat xkx'.split(' ')),
@@ -331,7 +346,8 @@ function startMissionMatchCore(state, playerCount = 2, playerNames = [], random 
   shuffledCountries.slice(count - 1).forEach((country, index) => ownerByCountry.set(country.id, ids[index % count]));
   const playStyle = ['bots', 'online'].includes(options.playStyle) ? options.playStyle : 'local';
   const difficulty = ['easy', 'hard'].includes(options.difficulty) ? options.difficulty : 'medium';
-  const playersBase = ids.map((id, index) => ({ id, name: names[index], color: COMPETITIVE_COLORS[index], homeCountryId: firstHomes[index].id, mission: null, isBot: playStyle === 'bots' && index > 0 }));
+  const colors = assignPlayerColors(count, options.colors);
+  const playersBase = ids.map((id, index) => ({ id, name: names[index], color: colors[index], homeCountryId: firstHomes[index].id, mission: null, isBot: playStyle === 'bots' && index > 0 }));
   const troopsByCountry = {};
   for (const playerId of ids) {
     const holdings = countries.filter((country) => ownerByCountry.get(country.id) === playerId);
