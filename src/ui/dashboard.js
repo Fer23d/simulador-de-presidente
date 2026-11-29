@@ -1,5 +1,5 @@
 import { COUNTRIES } from '../data/countries.js';
-import { isWarPhase, warScreenView } from './war_view.js';
+import { battleOddsHtml, isWarPhase, warScreenView } from './war_view.js';
 import { getVoteForecast } from '../core/congress.js';
 import { BUDGET_LIMITS, NEUTRAL_INTEREST_RATE, getDebtStatus, projectBudget, summarizeInflation } from '../core/economy.js';
 import { UNREST_ACTIONS, getUnrestActionStatus } from '../core/unrest_actions.js';
@@ -16,7 +16,8 @@ import { describePressure, getPlayerNuclearPressure, getPrograms, getRaceActionS
 import { MIN_ATTACK_SHARE, describeOdds, getAttackStatus, getBaseForce, getReinforcementStatus, normalizeOffensives } from '../core/offensives.js';
 import { getCapitalId } from '../core/deployments.js';
 import { MODES, MODES_DONE_PREF, canSwitchMode, markModeDone, normalizeModesDone } from '../core/mode_switch.js';
-import { modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
+import { modeSwitchBar, modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
+import { clearSlot, readSlots, saveToSlots, writeSlots } from '../core/mode_slots.js';
 import { QUALITY_LEVELS, SCALE_MAX, SCALE_MIN, SCALE_STEP, normalizeImageSettings } from '../core/image_settings.js';
 import { RANKING_KEY, addRankingEntry, computeScore, makeRankingEntry, normalizeRanking } from '../core/score.js';
 import { LEVEL_NAMES, OPS, canInstallAgain, getInstallStatus, getIntel, getLevel as getSpyLevel, getOpStatus, listNetworks } from '../core/spy_network.js';
@@ -93,7 +94,7 @@ import { AssetManager, DEFAULT_ASSETS, drawSkinPreview } from '../core/sprite_en
 import { createOnboarding, getBootTips, getStoryScenes, guessLanguage, MIN_BOOT_MS, onboardingText, ONBOARDING_KEY } from '../core/onboarding.js';
 import { bootScreenView, profileOnboardingView, storyOnboardingView } from './onboarding_ui.js';
 import { drawCoverArt } from '../core/cover_art.js';
-import { advanceMissionTurn, canAttackTerritory, conquerTerritory, continueBattle, exitMissionMatch, fortifyTerritory, getCompetitivePlayer, getCompetitivePlayerColor, getCountryOwner, getCurrentMissionPlayer, getMissionProgress, getRegionLabel, mobilizeTroops, retreatBattle, revealMissionTurn, startMissionMatch } from '../core/mission_mode.js';
+import { expireMissionTurn, extendMissionDeadline, renewMissionDeadline, advanceMissionTurn, canAttackTerritory, conquerTerritory, continueBattle, exitMissionMatch, fortifyTerritory, getCompetitivePlayer, getCompetitivePlayerColor, getCountryOwner, getCurrentMissionPlayer, getMissionProgress, getRegionLabel, mobilizeTroops, retreatBattle, revealMissionTurn, rematchMission, startMissionMatch } from '../core/mission_mode.js';
 import { createBotRunner } from '../core/war_ai.js';
 import { applyWarSnapshot } from '../core/war_online.js';
 import { connectWarRoom, getRoomFromUrl } from './war_network.js';
@@ -208,6 +209,7 @@ import {
   dispensarHistoria,
   registrarEventoHistorico,
   updatePlayerProfile,
+  trocarDeModo,
 } from '../core/game-state.js?v=2026-11-24-war-online';
 
 const STORAGE_KEY = 'simulador-presidente-state-v1';
@@ -543,7 +545,7 @@ function nuclearBadge(country) {
 
 function loadState() {
   try {
-    return applyOfflineProgress(hydrateGameState(localStorage.getItem(STORAGE_KEY)));
+    return renewMissionDeadline(applyOfflineProgress(hydrateGameState(localStorage.getItem(STORAGE_KEY))));
   } catch {
     return createGameState();
   }
@@ -2179,9 +2181,17 @@ export function mountDashboard(root) {
   if (invitedRoom) { savedBeforeOnline = state; state = createGameState('bra', state.playerProfile); }
   const bots = createBotRunner({ getState: () => state, commit: (next) => commit(next),
     isPaused: () => titleOpen || Boolean(onlineInfo) || document.hidden || !isWarPhase(state) });
+  let warClockLast = Date.now();
+  let warRollSkip = null;
   const warClock = window.setInterval(() => {
+    const now = Date.now();
+    const elapsed = Math.min(now - warClockLast, 10 * 60_000);
+    warClockLast = now;
     const mode = state.missionMode;
     if (!mode?.active || mode.finished || mode.handoffRequired || !mode.turnDeadline) return;
+    // O tempo nao corre com o menu aberto, a aba escondida ou a sala online pausada: o prazo e adiado.
+    const paused = onlineInfo ? Boolean(onlineInfo.host && onlineInfo.paused) : (titleOpen || document.hidden);
+    if (paused) { state = extendMissionDeadline(state, elapsed); return; }
     const remaining = Math.max(0, mode.turnDeadline - Date.now());
     const display = root.querySelector('.war-turn-clock');
     if (display) {
@@ -2193,7 +2203,7 @@ export function mountDashboard(root) {
       if (onlineInfo.host && onlineInfo.status === 'connected' && !onlineInfo.paused) onlineSession?.command('end-turn');
       return;
     }
-    commit(advanceMissionTurn(state));
+    commit(expireMissionTurn(state));
   }, 250);
   window.addEventListener('pagehide', () => window.clearInterval(warClock), { once: true });
   document.addEventListener('visibilitychange', () => bots.sync());
@@ -3017,7 +3027,7 @@ export function mountDashboard(root) {
       // A antiga fase Presidente é substituída pelo tabuleiro, inclusive em saves antigos.
       document.querySelectorAll('[role="presentation"]').forEach((modal) => { modal.hidden = true; });
       tutorialCoach.hidden = true;
-      root.innerHTML = warScreenView(state, { ...mapUi, online: onlineInfo });
+      root.innerHTML = warScreenView(state, { ...mapUi, online: onlineInfo, canSwitch: canSwitchMode(state, normalizeModesDone(readUiPrefs()[MODES_DONE_PREF])) });
       if (storageNotice) {
         const warning = document.createElement('p');
         warning.className = 'storage-notice';
@@ -3043,6 +3053,7 @@ export function mountDashboard(root) {
     root.innerHTML = `<div class="app-shell">
       <aside class="sidebar"><div class="brand"><span class="brand-mark">LO</span><div><strong>LAST OFFICE</strong><small>${escapeHtml(playerName)}</small></div></div><nav class="tab-list" aria-label="${escapeHtml(uiText(language, 'nav.overview'))}">${tabs.map(([id, label]) => `<button type="button" class="tab-button ${activeTab === id ? 'active' : ''}" data-action="tab" data-tab="${id}">${escapeHtml(label)}</button>`).join('')}</nav><div class="sidebar-footer"><span>${escapeHtml(playerName)}</span><strong>${state.calendar.year}</strong></div></aside>
       <section class="workspace"><header class="topbar"><div><p class="eyebrow">${escapeHtml(playerName)} · ${state.city ? 'RECONSTRUÇÃO PÓS-BOMBA' : (state.title ?? 'Presidente')}</p><h1>${state.city ? 'MODO CIDADE' : state.is_wasteland ? 'ANO ZERO PÓS-BOMBA' : `${monthName(language, state.calendar.month)} de ${state.calendar.year}`}</h1></div><div class="topbar-actions"><span data-level-tab>${levelTabView(state)}</span>${topbarActions}</div></header>
+      ${(state.city || state.is_wasteland) ? modeSwitchBar(state, { disabled: !canSwitchMode(state, normalizeModesDone(readUiPrefs()[MODES_DONE_PREF])) }) : ''}
       <section class="metrics">${metric(uiText(language, 'metric.gdp'), formatMoney(state.economy.gdp))}${metric(uiText(language, 'metric.inflation'), formatPercent(state.economy.inflation), state.economy.inflation > 0.1 ? 'negative' : '')}${metric(uiText(language, 'metric.unemployment'), formatPercent(state.economy.unemployment))}${metric(uiText(language, 'metric.support'), `${getFactionSupport(state.factions).toFixed(0)}%`, getFactionSupport(state.factions) >= 55 ? 'positive' : '')}${metric(uiText(language, 'metric.cash'), formatMoney(state.economy.cash))}${metric(uiText(language, 'metric.defcon'), `DEFCON: ${state.global_defcon}`, `defcon-${state.global_defcon}`)}${metric(uiText(language, 'metric.balance'), formatMoney(projection.monthlyBalance), projection.monthlyBalance >= 0 ? 'positive' : 'negative')}</section>
       ${storageNotice ? `<p class="storage-notice">${storageNotice}</p>` : ''}
       ${state.notice === STORY_NOTICE ? `<p class="storage-notice story-notification" role="status">${STORY_NOTICE}</p>` : ''}
@@ -3351,14 +3362,32 @@ export function mountDashboard(root) {
     recordModeDone(state);
   }
 
-  function doSwitchMode(mode, confirmFirst = false) {
+  // A partida atual fica guardada no slot do seu modo; se o modo escolhido ja tem uma guardada, a troca volta para ela
+  // (a menos que o jogador peca uma nova, com fresh). Uma partida encerrada nao e guardada.
+  function doSwitchMode(mode, confirmFirst = false, fresh = false) {
     const done = normalizeModesDone(readUiPrefs()[MODES_DONE_PREF]);
     if (!MODES.some((item) => item.id === mode) || !canSwitchMode(state, done)) return;
-    if (confirmFirst && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('A partida atual será substituída por uma nova no modo escolhido. Continuar?')) return;
-    const found = (trophies?.endings ?? []).find((id) => CITY_ORIGINS[id]);
-    const origin = CITY_ORIGINS[state.ending?.id] ? state.ending.id : (found ?? 'republic');
+    let slots = saveToSlots(readSlots(), state);
+    const resumable = !fresh && slots[mode];
+    if (confirmFirst && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      const text = resumable ? 'A partida atual fica guardada e você volta para a que estava em andamento nesse modo. Continuar?'
+        : fresh && slots[mode] ? 'Começa uma partida nova nesse modo e descarta a guardada. A atual fica guardada. Continuar?'
+          : 'Começa uma partida nova nesse modo. A atual fica guardada para você voltar depois. Continuar?';
+      if (!window.confirm(text)) return;
+    }
+    let next = null;
+    if (resumable) {
+      try { next = renewMissionDeadline(hydrateGameState(slots[mode])); } catch { next = null; }
+    }
+    if (!next) {
+      const found = (trophies?.endings ?? []).find((id) => CITY_ORIGINS[id]);
+      const origin = CITY_ORIGINS[state.ending?.id] ? state.ending.id : (found ?? 'republic');
+      next = trocarDeModo(state, mode, origin);
+    }
+    slots = clearSlot(slots, mode);
+    const saved = writeSlots(slots);
     activeTab = 'overview';
-    commit(trocarDeModo(state, mode, origin));
+    commit(saved ? next : { ...next, notice: 'Não foi possível guardar a partida anterior neste navegador.' });
   }
 
   // Guarda na conta os modos ja zerados: a troca de modo continua liberada nas proximas partidas.
@@ -3598,7 +3627,7 @@ export function mountDashboard(root) {
     }
     const switchButton = event.target.closest('[data-action="switch-mode"]');
     if (switchButton) {
-      doSwitchMode(switchButton.dataset.mode);
+      doSwitchMode(switchButton.dataset.mode, false, switchButton.dataset.fresh === '1');
       return;
     }
     if (event.target.closest('[data-action="ending-new-game"]')) {
@@ -3781,10 +3810,57 @@ export function mountDashboard(root) {
       bunkerController?.advanceDialogue();
       return;
     }
+    const dicePick = event.target.closest('[data-dice-pick]');
+    if (dicePick && isWarPhase(state)) { setDicePick(dicePick); return; }
     const control = event.target.closest('[data-action]');
     if (!control || control.disabled) return;
     const { action } = control.dataset;
+    if (action === 'war-skip-dice') { warRollSkip?.(); return; }
     if (isWarPhase(state) && mapUi.rolling) return;
+    // Rola a batalha offline com o resultado real: cada dado trava no seu valor, um por vez (clique para pular).
+    const rollBattle = (compute, sendOnline) => {
+      if (onlineInfo) { animateDice(() => sendOnline()); return; }
+      if (getCurrentMissionPlayer(state)?.isBot) return;
+      const base = state;
+      const next = compute();
+      const last = next?.missionMode?.lastBattle;
+      if (next === base || !last || last === base.missionMode?.lastBattle || !last.attackDice?.length) { commit(next); return; }
+      const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+      mapUi = { ...mapUi, rolling: { attack: last.attackDice.length, defense: Math.max(1, last.defenseDice.length) } };
+      render();
+      const timers = [];
+      let done = false;
+      const spin = window.setInterval(() => { for (const el of root.querySelectorAll('.war-die.is-rolling')) el.textContent = faces[Math.floor(Math.random() * 6)]; }, 70);
+      const finish = () => {
+        if (done) return;
+        done = true;
+        timers.forEach((id) => window.clearTimeout(id));
+        window.clearInterval(spin);
+        warRollSkip = null;
+        mapUi = { ...mapUi, rolling: false };
+        // Se o turno mudou durante a animacao (tempo esgotado), o resultado calculado nao vale mais.
+        if (state === base) {
+          commit(next);
+          const outcome = state.missionMode?.lastBattle;
+          if (outcome?.won) audio.play('chime'); else if (outcome?.defeated) audio.play('alarm');
+        } else render();
+      };
+      const lock = (side, index, value) => {
+        const el = root.querySelector(`[data-die-side="${side}"][data-die-index="${index}"]`);
+        if (!el) return;
+        el.textContent = faces[value - 1];
+        el.classList.remove('is-rolling');
+        el.classList.add('is-locked');
+        audio.play('click');
+      };
+      let at = 350;
+      last.attackDice.forEach((value, index) => { timers.push(window.setTimeout(() => lock('attack', index, value), at)); at += 170; });
+      at += 120;
+      last.defenseDice.forEach((value, index) => { timers.push(window.setTimeout(() => lock('defense', index, value), at)); at += 170; });
+      timers.push(window.setTimeout(finish, at + 350));
+      warRollSkip = finish;
+    };
+    let warTick = 0;
     const animateDice = (resolve) => {
       mapUi = { ...mapUi, rolling: true };
       render();
@@ -3793,15 +3869,21 @@ export function mountDashboard(root) {
         const dice = root.querySelector('[data-dice-faces]');
         if (!dice) { window.clearInterval(spinTimer); return; }
         dice.textContent = Array.from({ length: 3 }, () => faces[Math.floor(Math.random() * faces.length)]).join('　');
+        warTick += 1;
+        if (warTick % 3 === 0) audio.play('click');
       }, 70);
       window.setTimeout(() => {
         window.clearInterval(spinTimer);
         mapUi = { ...mapUi, rolling: false };
         resolve();
+        const last = state.missionMode?.lastBattle;
+        if (last?.won) audio.play('chime'); else if (last?.defeated) audio.play('alarm'); else if (last) audio.play('click');
       }, 720);
     };
     if (isWarPhase(state)) {
-      if (state.missionMode?.handoffRequired && !['mission-mode-reveal', 'war-menu', 'war-new'].includes(action)) return;
+      if (state.missionMode?.handoffRequired && !['mission-mode-reveal', 'war-menu', 'war-new', 'switch-mode'].includes(action)) return;
+      if (action === 'switch-mode') { doSwitchMode(control.dataset.mode, false, control.dataset.fresh === '1'); return; }
+      if (action === 'war-history-toggle') { mapUi = { ...mapUi, historyCollapsed: !mapUi.historyCollapsed }; render(); return; }
       if (action === 'war-menu') { bots.stop(); hadSave = true; titleOpen = true; titleView = 'main'; renderTitle(); return; }
       if (action === 'war-online-create') { enterOnline(null); return; }
       if (action === 'war-online-accept' || action === 'war-online-reconnect') { enterOnline(onlineInfo.roomId); return; }
@@ -3824,13 +3906,29 @@ export function mountDashboard(root) {
       }
       if (action === 'war-online-leave') { leaveOnline(); render(); return; }
       if (action === 'war-online-start') { onlineSession?.start(); return; }
+      if (action === 'war-online-color') { onlineSession?.pickColor(control.dataset.color); return; }
+      if (action === 'war-rematch') {
+        if (onlineInfo) { if (onlineInfo.host) onlineSession?.rematch(); return; }
+        mapUi = { region: 'world', zoom: 1, selected: null, missionVisible: false };
+        commit(rematchMission(state)); return;
+      }
+      if (action === 'war-color') {
+        const group = control.closest('[data-war-colors]');
+        const current = group?.querySelector('[aria-pressed="true"]')?.dataset.color;
+        const taken = [...root.querySelectorAll('[data-war-colors]')].find((other) => other !== group && other.querySelector('[aria-pressed="true"]')?.dataset.color === control.dataset.color);
+        const paint = (box, color) => box.querySelectorAll('[data-color]').forEach((swatch) => swatch.setAttribute('aria-pressed', String(swatch.dataset.color === color)));
+        if (taken && current) paint(taken, current);
+        if (group) paint(group, control.dataset.color);
+        return;
+      }
       if (action === 'war-start') {
         const count = Number(root.querySelector('[data-war-count]')?.value) || 2;
         const names = [...root.querySelectorAll('[data-war-name]')].slice(0, count).map((input) => input.value.trim());
         mapUi = { region: 'world', zoom: 1, missionVisible: false, selected: null };
         const playStyle = root.querySelector('[data-war-style]')?.value ?? 'local';
         const difficulty = root.querySelector('[data-war-difficulty]')?.value ?? 'medium';
-        commit(startMissionMatch(state, count, names, Math.random, { playStyle, difficulty }));
+        const colors = [...root.querySelectorAll('[data-war-colors]')].slice(0, count).map((group) => group.querySelector('[aria-pressed="true"]')?.dataset.color);
+        commit(startMissionMatch(state, count, names, Math.random, { playStyle, difficulty, colors }));
         return;
       }
       if (action === 'war-new') {
@@ -3866,18 +3964,14 @@ export function mountDashboard(root) {
       if (action === 'competitive-attack') {
         const sourceId = mapUi.attackSourceId ?? root.querySelector('[data-war-source]')?.value;
         const attackingTroops = Number(root.querySelector('[data-war-attack-troops]')?.value) || 1;
+        const diceCount = Number(root.querySelector('[data-war-attack-dice]')?.value) || 3;
         const targetId = control.dataset.contact;
-        animateDice(() => {
-          if (onlineInfo) { onlineSession?.command('attack', targetId, attackingTroops, sourceId); return; }
-          if (!getCurrentMissionPlayer(state)?.isBot) commit(conquerTerritory(state, targetId, sourceId, attackingTroops));
-        });
+        rollBattle(() => conquerTerritory(state, targetId, sourceId, attackingTroops, Math.random, diceCount), () => onlineSession?.command('attack', targetId, attackingTroops, sourceId, diceCount));
         return;
       }
       if (action === 'war-battle-continue') {
-        animateDice(() => {
-          if (onlineInfo) { onlineSession?.command('continue-battle'); return; }
-          if (!getCurrentMissionPlayer(state)?.isBot) commit(continueBattle(state));
-        });
+        const continueDice = Number(root.querySelector('[data-war-continue-dice]')?.value) || 3;
+        rollBattle(() => continueBattle(state, Math.random, continueDice), () => onlineSession?.command('continue-battle', undefined, undefined, undefined, continueDice));
         return;
       }
       if (action === 'war-battle-retreat') {
@@ -4007,7 +4101,7 @@ export function mountDashboard(root) {
     if (action === 'embassy-dismiss') { commit(demitirEmbaixador(state, control.dataset.contact)); return; }
     if (action === 'spy-install') { commit(instalarAgente(state, control.dataset.contact)); return; }
     if (action === 'spy-op') { commit(operacaoEspionagem(state, control.dataset.contact, control.dataset.op)); return; }
-    if (action === 'switch-mode') { doSwitchMode(control.dataset.mode, true); return; }
+    if (action === 'switch-mode') { doSwitchMode(control.dataset.mode, true, control.dataset.fresh === '1'); return; }
     if (action === 'image-reset') { writeUiPref('imageQuality', 'high'); writeUiPref('uiScale', 1); render(); return; }
     if (action === 'score-register') { saveRankingEntry(makeRankingEntry(state)); render(); return; }
     if (action === 'panel-fold') {
@@ -4212,6 +4306,7 @@ export function mountDashboard(root) {
   });
 
   root.addEventListener('change', (event) => {
+    if (event.target.matches('[data-war-attack-troops], [data-war-attack-dice], [data-war-continue-dice]')) { refreshWarOdds(); return; }
     if (event.target.matches('[data-image-quality]')) { writeUiPref('imageQuality', event.target.value); render(); return; }
     if (event.target.matches('[data-image-scale]')) { writeUiPref('uiScale', Number(event.target.value) / 100); render(); return; }
     if (!event.target.matches('[data-map-search]')) return;
@@ -4225,7 +4320,32 @@ export function mountDashboard(root) {
     requestAnimationFrame(() => document.querySelector('.world-map-svg')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   });
 
+  // Atualiza as chances do War ao mexer em tropas ou dados, sem redesenhar a tela.
+  // Botoes 1/2/3 do numero de dados: atualizam o campo escondido, o destaque e as chances.
+  const setDicePick = (pick) => {
+    const group = pick.closest('.war-dice-field');
+    const input = group?.querySelector('input[type="hidden"]');
+    if (!input) return;
+    input.value = pick.dataset.dicePick;
+    for (const button of group.querySelectorAll('[data-dice-pick]')) {
+      const on = button === pick;
+      button.classList.toggle('is-selected', on);
+      button.setAttribute('aria-checked', String(on));
+    }
+    audio.play('click');
+    refreshWarOdds();
+  };
+  const refreshWarOdds = () => {
+    for (const box of root.querySelectorAll('[data-war-odds]')) {
+      const continuing = box.dataset.mode === 'continue';
+      const attacking = continuing ? Number(box.dataset.attacking) : Math.max(0, Math.floor(Number(root.querySelector('[data-war-attack-troops]')?.value) || 0));
+      const dice = Number(root.querySelector(continuing ? '[data-war-continue-dice]' : '[data-war-attack-dice]')?.value) || 3;
+      box.innerHTML = battleOddsHtml(attacking, Number(box.dataset.defenders), box.dataset.fortified === '1', dice);
+    }
+  };
+
   root.addEventListener('input', (event) => {
+    if (event.target.matches('[data-war-attack-troops], [data-war-attack-dice], [data-war-continue-dice]')) { refreshWarOdds(); return; }
     if (event.target.matches('[data-action="diplomacy-search"]')) {
       diplomacyQuery = event.target.value;
       filterDiplomacyRows(root, diplomacyQuery);
@@ -4238,6 +4358,13 @@ export function mountDashboard(root) {
       const mute = root.querySelector('[data-profile-mute]');
       if (mute) mute.checked = false;
     }
+  });
+
+  // Atalhos 1, 2 e 3 escolhem o numero de dados (o foco costuma ficar no corpo da pagina, fora do #app).
+  document.addEventListener('keydown', (event) => {
+    if (!isWarPhase(state) || !['1', '2', '3'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('input, textarea, select')) return;
+    const pick = root.querySelector(`.war-dice-picker [data-dice-pick="${event.key}"]`);
+    if (pick) { event.preventDefault(); pick.click(); }
   });
 
   root.addEventListener('keydown', (event) => {
