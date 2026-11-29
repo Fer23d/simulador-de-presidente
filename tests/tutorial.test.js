@@ -77,7 +77,10 @@ test('the title screen offers continue only with a save and asks before overwrit
   assert.match(options, /value="40"/);
   assert.match(options, /data-title-mute checked/);
   assert.doesNotMatch(options, /data-title-tutorial checked/);
-  assert.match(titleScreenView({ view: 'credits' }), /Fer23d/);
+  const credits = titleScreenView({ view: 'credits' });
+  assert.match(credits, /LAST OFFICE/);
+  assert.match(credits, /Todos os direitos reservados/);
+  assert.doesNotMatch(credits, /Fer23d|Press Start|Share Tech|código/);
 });
 
 test('the coach panel shows the step counter, waits for action steps and offers a way out', async () => {
