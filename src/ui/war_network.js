@@ -94,6 +94,7 @@ export async function connectWarRoom({ roomId, name, state, onUpdate, PeerClass 
         } else {
           if (Date.now() - lastMessageAt < 150) return;
           lastMessageAt = Date.now();
+          if (message.type === 'color') { authority.pickColor(seat, message.color); broadcast(); return; }
           hostCommand(seat, message, connection);
         }
       } catch (error) {
@@ -148,6 +149,11 @@ export async function connectWarRoom({ roomId, name, state, onUpdate, PeerClass 
   return {
     roomId, host,
     start() { if (!authority) return; try { authority.start(); broadcast(); } catch (error) { emit({ error: error.message }); } },
+    rematch() { if (!authority) return; try { authority.rematch(); broadcast(); } catch (error) { emit({ error: error.message }); } },
+    pickColor(color) {
+      if (host) { try { authority.pickColor('player-1', color); broadcast(); } catch (error) { emit({ error: error.message }); } return; }
+      if (info.status === 'connected' && guestConnection?.open) guestConnection.send({ protocol: WAR_PROTOCOL, type: 'color', color });
+    },
     command(action, targetId, amount, sourceId, dice) {
       if (info.status !== 'connected' || info.pending || info.paused) return;
       const message = { protocol: WAR_PROTOCOL, action, targetId, amount, sourceId, dice, revision: info.revision };

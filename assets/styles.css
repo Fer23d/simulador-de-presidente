@@ -1183,6 +1183,7 @@ body.war-mode #app { max-width: none; padding: 0; }
 .war-swatch { width: 24px; height: 24px; padding: 0; border: 2px solid transparent; background: var(--swatch); cursor: pointer; opacity: .55; }
 .war-shell .war-swatch, .war-shell .war-swatch[aria-pressed="true"], .war-shell .war-swatch:hover { background: var(--swatch); color: transparent; }
 .war-swatch[aria-pressed="true"] { border-color: #fff; opacity: 1; box-shadow: 0 0 0 2px #091218 inset; }
+.war-swatch:disabled { opacity: .18; cursor: not-allowed; }
 .war-swatch:hover, .war-swatch:focus-visible { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
 .war-reveal { margin: 14px 0; text-align: left; }
 .war-reveal h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }

@@ -588,6 +588,16 @@ export function exitMissionMatch(state) {
   return { ...state, country, geopolitics: { ...state.geopolitics, contacts }, world: contacts, missionMode: createMissionMode(), notice: 'Configure uma nova partida de War.' };
 }
 
+// Revanche: mesma mesa (nomes, cores, estilo e dificuldade), territorios e missoes sorteados de novo.
+export function rematchMission(state) {
+  const mode = state?.missionMode;
+  if (!mode?.active || !mode.finished) return state;
+  const { players, playStyle, difficulty } = mode;
+  const fresh = exitMissionMatch(state);
+  const next = startMissionMatch(fresh, players.length, players.map((player) => player.name), Math.random, { playStyle, difficulty, colors: players.map((player) => player.color) });
+  return next === fresh ? state : { ...next, notice: 'Revanche! Novas missões e novos territórios foram sorteados.' };
+}
+
 export function listMissionCatalog() {
   return MISSION_CATALOG.map((mission) => ({ ...mission }));
 }

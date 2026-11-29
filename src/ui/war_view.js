@@ -88,18 +88,32 @@ function setupView(state, ui) {  const style = ui.setupMode ?? 'local';
     <button type="button" class="primary-action" data-action="war-start">SORTEAR MISSÕES E COMEÇAR</button><p class="war-fine">Os territórios são distribuídos igualmente. A missão só aparece quando seu dono assume o turno.</p></section>`;
 }
 
+// Lobby online: cada um escolhe a sua cor; as ja tomadas por outros ficam desativadas.
+function onlineColorPicker(online) {
+  const mine = (online.members ?? []).find((member) => member.id === online.playerId);
+  const taken = new Set((online.members ?? []).filter((member) => member.id !== online.playerId).map((member) => member.color));
+  return `<div class="war-field"><span>Sua cor</span><span class="war-colors" role="group" aria-label="Sua cor">${COMPETITIVE_COLORS.map((hex, i) => `<button type="button" class="war-swatch" data-action="war-online-color" data-color="${hex}" style="--swatch:${hex}" aria-pressed="${mine?.color === hex}" aria-label="${COMPETITIVE_COLOR_NAMES[i]}" title="${taken.has(hex) ? COMPETITIVE_COLOR_NAMES[i] + ' (em uso)' : COMPETITIVE_COLOR_NAMES[i]}" ${taken.has(hex) ? 'disabled' : ''}></button>`).join('')}</span></div>`;
+}
+
 function onlineView(online) {
   const invite = online.status === 'invite';
   return `<section class="war-panel war-online"><p class="eyebrow">SALA ONLINE</p><h2>${invite ? 'Você foi convidado.' : online.status === 'connecting' ? 'Conectando…' : 'Seu esquadrão'}</h2>
     ${invite ? '<label class="war-field">Seu nome<input data-war-online-name maxlength="32" placeholder="Seu nome"></label><button class="primary-action" data-action="war-online-accept">ENTRAR NA SALA</button>' : ''}
     ${online.link ? `<label class="war-field">Link do convite<input data-war-share readonly value="${escape(online.link)}"></label><button class="quiet-action" data-action="war-online-copy">COPIAR LINK</button>` : ''}
-    <ul class="war-score">${(online.members ?? []).map((member) => `<li><span>${escape(member.name)}${member.id === online.playerId ? ' (você)' : ''}</span><strong>${member.bot ? 'Bot joga por ele' : member.connected ? 'Conectado' : Number.isFinite(online.takeoverIn) ? `Ausente · bot assume em ${online.takeoverIn}s` : 'Ausente'}</strong></li>`).join('')}</ul>
+    <ul class="war-score">${(online.members ?? []).map((member) => `<li style="--command-color:${escape(member.color ?? '#6f8a8f')}"><span><i></i>${escape(member.name)}${member.id === online.playerId ? ' (você)' : ''}</span><strong>${member.bot ? 'Bot joga por ele' : member.connected ? 'Conectado' : Number.isFinite(online.takeoverIn) ? `Ausente · bot assume em ${online.takeoverIn}s` : 'Ausente'}</strong></li>`).join('')}</ul>
+    ${!online.started && online.status === 'connected' ? onlineColorPicker(online) : ''}
     ${online.host && !online.started ? `<button class="primary-action" data-action="war-online-start" ${online.status !== 'connected' || online.members.length < 2 ? 'disabled' : ''}>INICIAR PARTIDA</button>` : ''}
     ${!online.host && online.status === 'connected' && !online.started ? '<p>Aguardando o criador iniciar a partida.</p>' : ''}
     ${online.error ? `<p class="war-network-error" role="alert">${escape(online.error)}</p>` : ''}
     ${online.status === 'error' && !online.host ? '<button class="primary-action" data-action="war-online-reconnect">RECONECTAR</button>' : ''}
     <button class="quiet-action" data-action="war-online-leave">SAIR DA SALA</button>
     <p class="war-fine">Mantenha a aba aberta. Sua partida local fica preservada. Use o site publicado para compartilhar o link entre dispositivos.</p></section>`;
+}
+
+// Revanche: mesma mesa, missoes novas. No online so o criador da sala decide.
+function rematchButton(ui) {
+  if (ui.online && !ui.online.host) return '<p class="war-fine">Aguardando o criador da sala começar a revanche.</p>';
+  return '<button type="button" class="primary-action" data-action="war-rematch">REVANCHE · MESMA MESA</button>';
 }
 
 function turnView(state, ui) {
@@ -128,7 +142,7 @@ function turnView(state, ui) {
   const stationed = Number(mode.troopsByCountry?.[selected?.id]) || 0;
   const isFortified = Boolean(mode.fortifiedCountries?.[selected?.id]);
   const deadlineMs = mode.turnDeadline ? Math.max(0, mode.turnDeadline - Date.now()) : null;
-  if (winner) return `<section class="war-panel war-victory"><p class="eyebrow">MISSÃO CUMPRIDA</p><h2>${escape(winner.name)} venceu!</h2><p>${escape(winner.mission.description)}</p><p>Vitória na rodada ${mode.turnNumber}.</p>${missionsReveal(state, mode)}<button type="button" class="primary-action" data-action="war-new">JOGAR NOVAMENTE</button>${modeSwitchRow(state)}</section>`;
+  if (winner) return `<section class="war-panel war-victory"><p class="eyebrow">MISSÃO CUMPRIDA</p><h2>${escape(winner.name)} venceu!</h2><p>${escape(winner.mission.description)}</p><p>Vitória na rodada ${mode.turnNumber}.</p>${missionsReveal(state, mode)}${rematchButton(ui)}<button type="button" class="quiet-action" data-action="war-new">${ui.online ? 'SAIR DA SALA' : 'NOVA PARTIDA (CONFIGURAR)'}</button>${modeSwitchRow(state)}</section>`;
   return `<section class="war-panel" style="--command-color:${escape(player.color)}"><p class="eyebrow">02 — TURNO ATUAL</p><h2>${escape(player.name)}</h2><div class="war-turn-clock" data-turn-deadline="${mode.turnDeadline ?? ''}" data-turn-limit="${mode.turnLimitSeconds}">${deadlineMs === null ? 'TEMPO: 60s' : `TEMPO: ${Math.ceil(deadlineMs / 1000)}s`}</div><p class="war-reinforcement-copy">Reforços nesta rodada: <strong>${mode.troopsPerTurn - mode.mobilizedThisTurn} / ${mode.troopsPerTurn}</strong> · colocados: ${mode.mobilizedThisTurn}</p><p class="war-turn-status">${player.isBot ? 'IA ' + BOT_DIFFICULTIES[mode.difficulty].label + ': planejando a ofensiva…' : !mayPlay ? 'Aguarde seu turno ou a reconexão dos jogadores.' : mode.actionUsed ? 'Você pode atacar novamente enquanto houver tropas e tempo.' : 'Selecione um território rival e escolha de onde sairá o ataque.'}</p>
     <button type="button" class="quiet-action war-secret-button" data-action="war-mission" aria-expanded="${Boolean(missionVisible)}">${missionVisible ? 'OCULTAR MISSÃO' : 'REVELAR MINHA MISSÃO'}</button>
     ${missionVisible ? `<div class="war-secret"><h3>${escape(viewer?.mission.title)}</h3><p>${escape(viewer?.mission.description)}</p><strong>${escape(progress.label)}</strong></div>` : '<p class="war-fine">Missão protegida. Revele apenas o seu objetivo.</p>'}

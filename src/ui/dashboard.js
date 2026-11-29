@@ -94,7 +94,7 @@ import { AssetManager, DEFAULT_ASSETS, drawSkinPreview } from '../core/sprite_en
 import { createOnboarding, getBootTips, getStoryScenes, guessLanguage, MIN_BOOT_MS, onboardingText, ONBOARDING_KEY } from '../core/onboarding.js';
 import { bootScreenView, profileOnboardingView, storyOnboardingView } from './onboarding_ui.js';
 import { drawCoverArt } from '../core/cover_art.js';
-import { expireMissionTurn, extendMissionDeadline, renewMissionDeadline, advanceMissionTurn, canAttackTerritory, conquerTerritory, continueBattle, exitMissionMatch, fortifyTerritory, getCompetitivePlayer, getCompetitivePlayerColor, getCountryOwner, getCurrentMissionPlayer, getMissionProgress, getRegionLabel, mobilizeTroops, retreatBattle, revealMissionTurn, startMissionMatch } from '../core/mission_mode.js';
+import { expireMissionTurn, extendMissionDeadline, renewMissionDeadline, advanceMissionTurn, canAttackTerritory, conquerTerritory, continueBattle, exitMissionMatch, fortifyTerritory, getCompetitivePlayer, getCompetitivePlayerColor, getCountryOwner, getCurrentMissionPlayer, getMissionProgress, getRegionLabel, mobilizeTroops, retreatBattle, revealMissionTurn, rematchMission, startMissionMatch } from '../core/mission_mode.js';
 import { createBotRunner } from '../core/war_ai.js';
 import { applyWarSnapshot } from '../core/war_online.js';
 import { connectWarRoom, getRoomFromUrl } from './war_network.js';
@@ -3906,6 +3906,12 @@ export function mountDashboard(root) {
       }
       if (action === 'war-online-leave') { leaveOnline(); render(); return; }
       if (action === 'war-online-start') { onlineSession?.start(); return; }
+      if (action === 'war-online-color') { onlineSession?.pickColor(control.dataset.color); return; }
+      if (action === 'war-rematch') {
+        if (onlineInfo) { if (onlineInfo.host) onlineSession?.rematch(); return; }
+        mapUi = { region: 'world', zoom: 1, selected: null, missionVisible: false };
+        commit(rematchMission(state)); return;
+      }
       if (action === 'war-color') {
         const group = control.closest('[data-war-colors]');
         const current = group?.querySelector('[aria-pressed="true"]')?.dataset.color;

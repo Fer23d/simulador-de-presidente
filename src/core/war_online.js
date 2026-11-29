@@ -1,5 +1,5 @@
 import { stepBotTurn } from './war_ai.js';
-import { allCountries, startMissionMatch, canAttackTerritory, conquerTerritory, continueBattle, retreatBattle, advanceMissionTurn, fortifyTerritory, mobilizeTroops } from './mission_mode.js';
+import { COMPETITIVE_COLORS, allCountries, startMissionMatch, canAttackTerritory, conquerTerritory, continueBattle, retreatBattle, advanceMissionTurn, fortifyTerritory, mobilizeTroops } from './mission_mode.js';
 
 export const WAR_PROTOCOL = 3;
 // Quem fica desconectado por esse tempo (partida ja iniciada) passa a ser jogado por um bot ate voltar.
@@ -11,11 +11,32 @@ const cleanName = (name) => String(name ?? '').trim().slice(0, 32) || 'Jogador';
 export class WarRoom {
   constructor(state, name, random = Math.random, now = Date.now) {
     this.state = state;
+    this.base = state;
     this.random = random;
     this.now = now;
     this.revision = 0;
     this.started = false;
-    this.seats = [{ id: 'player-1', name: cleanName(name), connected: true, token: null, droppedAt: null, bot: false }];
+    this.seats = [{ id: 'player-1', name: cleanName(name), connected: true, token: null, droppedAt: null, bot: false, color: COMPETITIVE_COLORS[0] }];
+  }
+  #freeColor() { return COMPETITIVE_COLORS.find((color) => !this.seats.some((seat) => seat.color === color)) ?? COMPETITIVE_COLORS[0]; }
+  // Antes de comecar cada jogador escolhe a sua cor; uma cor ja tomada por outro e recusada.
+  pickColor(id, color) {
+    if (this.started) throw new Error('A partida já começou: as cores estão fixas.');
+    const hex = String(color ?? '').toLowerCase();
+    if (!COMPETITIVE_COLORS.includes(hex)) throw new Error('Cor inválida.');
+    const seat = this.seats.find((item) => item.id === id);
+    if (!seat) throw new Error('Jogador não pertence à sala.');
+    const holder = this.seats.find((item) => item.color === hex && item.id !== id);
+    if (holder) throw new Error(`${holder.name} já escolheu essa cor.`);
+    seat.color = hex; this.revision += 1;
+  }
+  // Revanche (so o criador): mesma sala, quem ainda esta conectado, missoes e territorios sorteados de novo.
+  rematch() {
+    if (!this.started || !this.state.missionMode.finished) throw new Error('A partida ainda não terminou.');
+    const staying = this.seats.filter((seat) => seat.connected).map((seat) => ({ ...seat, bot: false, droppedAt: null }));
+    if (staying.length < 2) throw new Error('Aguarde pelo menos 2 jogadores conectados.');
+    this.seats = staying; this.state = this.base; this.started = false;
+    this.start();
   }
   join(name, token) {
     if (typeof token !== 'string' || !/^[a-zA-Z0-9-]{16,100}$/.test(token)) throw new Error('Identificação de sessão inválida.');
@@ -29,7 +50,7 @@ export class WarRoom {
     if (this.started) throw new Error('A partida já começou. Aguarde uma nova sala.');
     if (this.seats.length >= 6) throw new Error('Sala cheia: limite de 6 jogadores.');
     const id = Array.from({ length: 6 }, (_, i) => 'player-' + (i + 1)).find((id) => !this.seats.some((seat) => seat.id === id));
-    this.seats.push({ id, name: cleanName(name), token, connected: true, droppedAt: null, bot: false });
+    this.seats.push({ id, name: cleanName(name), token, connected: true, droppedAt: null, bot: false, color: this.#freeColor() });
     this.revision += 1;
     return id;
   }
@@ -80,7 +101,7 @@ export class WarRoom {
   start() {
     if (this.started || this.seats.length < 2 || this.seats.some((seat) => !seat.connected)) throw new Error('Aguarde pelo menos 2 jogadores conectados.');
     // Compact lobby slots before dealing; connection identity remains stable via tokens.
-    this.state = startMissionMatch(this.state, this.seats.length, this.seats.map((seat) => seat.name), this.random, { playStyle: 'online' });
+    this.state = startMissionMatch(this.state, this.seats.length, this.seats.map((seat) => seat.name), this.random, { playStyle: 'online', colors: this.seats.map((seat) => seat.color) });
     const idMap = Object.fromEntries(this.state.missionMode.players.map((player, i) => [player.id, this.seats[i].id]));
     const contacts = this.state.geopolitics.contacts.map((country) => ({ ...country, ownerId: idMap[country.ownerId] ?? null }));
     this.state = { ...this.state, country: { ...this.state.country, ownerId: idMap[this.state.country.ownerId] ?? null },
@@ -126,7 +147,7 @@ export class WarRoom {
     const mode = this.state.missionMode;
     return { protocol: WAR_PROTOCOL, type: 'snapshot', revision: this.revision, playerId, started: this.started,
       paused: this.isPaused(), takeoverIn: this.takeoverIn(),
-      members: this.seats.map(({ id, name, connected, bot }) => ({ id, name, connected, bot })),
+      members: this.seats.map(({ id, name, connected, bot, color }) => ({ id, name, connected, bot, color })),
       notice: this.started ? this.state.notice : 'Compartilhe o link e aguarde seus convidados.',
       owners: this.started ? Object.fromEntries(allCountries(this.state).map((country) => [country.id, country.ownerId])) : null,
       mode: this.started ? {
