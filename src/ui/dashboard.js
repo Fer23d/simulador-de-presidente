@@ -18,6 +18,8 @@ import { getCapitalId } from '../core/deployments.js';
 import { MODES, MODES_DONE_PREF, canSwitchMode, markModeDone, normalizeModesDone } from '../core/mode_switch.js';
 import { modeSwitchBar, modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
 import { clearSlot, readSlots, saveToSlots, writeSlots } from '../core/mode_slots.js';
+import { MODE_INTRO_OFF_PREF, modeIntroEnabled } from '../core/mode_intro.js';
+import { mountModeIntro } from './mode_intro_ui.js';
 import { QUALITY_LEVELS, SCALE_MAX, SCALE_MIN, SCALE_STEP, normalizeImageSettings } from '../core/image_settings.js';
 import { RANKING_KEY, addRankingEntry, computeScore, makeRankingEntry, normalizeRanking } from '../core/score.js';
 import { LEVEL_NAMES, OPS, canInstallAgain, getInstallStatus, getIntel, getLevel as getSpyLevel, getOpStatus, listNetworks } from '../core/spy_network.js';
@@ -2174,6 +2176,7 @@ export function mountDashboard(root) {
   };
   let state = localCityPreview ? createLocalCityPreview() : loadState();
   let savedBeforeOnline = null;
+  const modeIntro = mountModeIntro({ isOff: () => !modeIntroEnabled(readUiPrefs()), setOff: (off) => writeUiPref(MODE_INTRO_OFF_PREF, off) });
   let onlineSession = null;
   let onlineGeneration = 0;
   const invitedRoom = getRoomFromUrl();
@@ -3345,6 +3348,7 @@ export function mountDashboard(root) {
       storageNotice = onlineInfo ? '' : persistState(state);
       render();
       syncAudioMood();
+      recordModeDone(state);
       return;
     }
     state = awardXp(previous, nextState);
@@ -3367,6 +3371,7 @@ export function mountDashboard(root) {
   function doSwitchMode(mode, confirmFirst = false, fresh = false) {
     const done = normalizeModesDone(readUiPrefs()[MODES_DONE_PREF]);
     if (!MODES.some((item) => item.id === mode) || !canSwitchMode(state, done)) return;
+    recordModeDone(state);
     let slots = saveToSlots(readSlots(), state);
     const resumable = !fresh && slots[mode];
     if (confirmFirst && typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -3376,8 +3381,9 @@ export function mountDashboard(root) {
       if (!window.confirm(text)) return;
     }
     let next = null;
+    let resumedRun = false;
     if (resumable) {
-      try { next = renewMissionDeadline(hydrateGameState(slots[mode])); } catch { next = null; }
+      try { next = renewMissionDeadline(hydrateGameState(slots[mode])); resumedRun = true; } catch { next = null; }
     }
     if (!next) {
       const found = (trophies?.endings ?? []).find((id) => CITY_ORIGINS[id]);
@@ -3388,6 +3394,8 @@ export function mountDashboard(root) {
     const saved = writeSlots(slots);
     activeTab = 'overview';
     commit(saved ? next : { ...next, notice: 'Não foi possível guardar a partida anterior neste navegador.' });
+    // Partida nova no modo: explica como ele funciona (quem voltou a uma partida guardada ja conhece).
+    if (!resumedRun) modeIntro.open(mode);
   }
 
   // Guarda na conta os modos ja zerados: a troca de modo continua liberada nas proximas partidas.
