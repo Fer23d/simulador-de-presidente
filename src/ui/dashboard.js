@@ -16,7 +16,8 @@ import { describePressure, getPlayerNuclearPressure, getPrograms, getRaceActionS
 import { MIN_ATTACK_SHARE, describeOdds, getAttackStatus, getBaseForce, getReinforcementStatus, normalizeOffensives } from '../core/offensives.js';
 import { getCapitalId } from '../core/deployments.js';
 import { MODES, MODES_DONE_PREF, canSwitchMode, markModeDone, normalizeModesDone } from '../core/mode_switch.js';
-import { modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
+import { modeSwitchBar, modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
+import { clearSlot, readSlots, saveToSlots, writeSlots } from '../core/mode_slots.js';
 import { QUALITY_LEVELS, SCALE_MAX, SCALE_MIN, SCALE_STEP, normalizeImageSettings } from '../core/image_settings.js';
 import { RANKING_KEY, addRankingEntry, computeScore, makeRankingEntry, normalizeRanking } from '../core/score.js';
 import { LEVEL_NAMES, OPS, canInstallAgain, getInstallStatus, getIntel, getLevel as getSpyLevel, getOpStatus, listNetworks } from '../core/spy_network.js';
@@ -3026,7 +3027,7 @@ export function mountDashboard(root) {
       // A antiga fase Presidente é substituída pelo tabuleiro, inclusive em saves antigos.
       document.querySelectorAll('[role="presentation"]').forEach((modal) => { modal.hidden = true; });
       tutorialCoach.hidden = true;
-      root.innerHTML = warScreenView(state, { ...mapUi, online: onlineInfo });
+      root.innerHTML = warScreenView(state, { ...mapUi, online: onlineInfo, canSwitch: canSwitchMode(state, normalizeModesDone(readUiPrefs()[MODES_DONE_PREF])) });
       if (storageNotice) {
         const warning = document.createElement('p');
         warning.className = 'storage-notice';
@@ -3052,6 +3053,7 @@ export function mountDashboard(root) {
     root.innerHTML = `<div class="app-shell">
       <aside class="sidebar"><div class="brand"><span class="brand-mark">LO</span><div><strong>LAST OFFICE</strong><small>${escapeHtml(playerName)}</small></div></div><nav class="tab-list" aria-label="${escapeHtml(uiText(language, 'nav.overview'))}">${tabs.map(([id, label]) => `<button type="button" class="tab-button ${activeTab === id ? 'active' : ''}" data-action="tab" data-tab="${id}">${escapeHtml(label)}</button>`).join('')}</nav><div class="sidebar-footer"><span>${escapeHtml(playerName)}</span><strong>${state.calendar.year}</strong></div></aside>
       <section class="workspace"><header class="topbar"><div><p class="eyebrow">${escapeHtml(playerName)} · ${state.city ? 'RECONSTRUÇÃO PÓS-BOMBA' : (state.title ?? 'Presidente')}</p><h1>${state.city ? 'MODO CIDADE' : state.is_wasteland ? 'ANO ZERO PÓS-BOMBA' : `${monthName(language, state.calendar.month)} de ${state.calendar.year}`}</h1></div><div class="topbar-actions"><span data-level-tab>${levelTabView(state)}</span>${topbarActions}</div></header>
+      ${(state.city || state.is_wasteland) ? modeSwitchBar(state, { disabled: !canSwitchMode(state, normalizeModesDone(readUiPrefs()[MODES_DONE_PREF])) }) : ''}
       <section class="metrics">${metric(uiText(language, 'metric.gdp'), formatMoney(state.economy.gdp))}${metric(uiText(language, 'metric.inflation'), formatPercent(state.economy.inflation), state.economy.inflation > 0.1 ? 'negative' : '')}${metric(uiText(language, 'metric.unemployment'), formatPercent(state.economy.unemployment))}${metric(uiText(language, 'metric.support'), `${getFactionSupport(state.factions).toFixed(0)}%`, getFactionSupport(state.factions) >= 55 ? 'positive' : '')}${metric(uiText(language, 'metric.cash'), formatMoney(state.economy.cash))}${metric(uiText(language, 'metric.defcon'), `DEFCON: ${state.global_defcon}`, `defcon-${state.global_defcon}`)}${metric(uiText(language, 'metric.balance'), formatMoney(projection.monthlyBalance), projection.monthlyBalance >= 0 ? 'positive' : 'negative')}</section>
       ${storageNotice ? `<p class="storage-notice">${storageNotice}</p>` : ''}
       ${state.notice === STORY_NOTICE ? `<p class="storage-notice story-notification" role="status">${STORY_NOTICE}</p>` : ''}
@@ -3360,14 +3362,32 @@ export function mountDashboard(root) {
     recordModeDone(state);
   }
 
-  function doSwitchMode(mode, confirmFirst = false) {
+  // A partida atual fica guardada no slot do seu modo; se o modo escolhido ja tem uma guardada, a troca volta para ela
+  // (a menos que o jogador peca uma nova, com fresh). Uma partida encerrada nao e guardada.
+  function doSwitchMode(mode, confirmFirst = false, fresh = false) {
     const done = normalizeModesDone(readUiPrefs()[MODES_DONE_PREF]);
     if (!MODES.some((item) => item.id === mode) || !canSwitchMode(state, done)) return;
-    if (confirmFirst && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('A partida atual será substituída por uma nova no modo escolhido. Continuar?')) return;
-    const found = (trophies?.endings ?? []).find((id) => CITY_ORIGINS[id]);
-    const origin = CITY_ORIGINS[state.ending?.id] ? state.ending.id : (found ?? 'republic');
+    let slots = saveToSlots(readSlots(), state);
+    const resumable = !fresh && slots[mode];
+    if (confirmFirst && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      const text = resumable ? 'A partida atual fica guardada e você volta para a que estava em andamento nesse modo. Continuar?'
+        : fresh && slots[mode] ? 'Começa uma partida nova nesse modo e descarta a guardada. A atual fica guardada. Continuar?'
+          : 'Começa uma partida nova nesse modo. A atual fica guardada para você voltar depois. Continuar?';
+      if (!window.confirm(text)) return;
+    }
+    let next = null;
+    if (resumable) {
+      try { next = renewMissionDeadline(hydrateGameState(slots[mode])); } catch { next = null; }
+    }
+    if (!next) {
+      const found = (trophies?.endings ?? []).find((id) => CITY_ORIGINS[id]);
+      const origin = CITY_ORIGINS[state.ending?.id] ? state.ending.id : (found ?? 'republic');
+      next = trocarDeModo(state, mode, origin);
+    }
+    slots = clearSlot(slots, mode);
+    const saved = writeSlots(slots);
     activeTab = 'overview';
-    commit(trocarDeModo(state, mode, origin));
+    commit(saved ? next : { ...next, notice: 'Não foi possível guardar a partida anterior neste navegador.' });
   }
 
   // Guarda na conta os modos ja zerados: a troca de modo continua liberada nas proximas partidas.
@@ -3607,7 +3627,7 @@ export function mountDashboard(root) {
     }
     const switchButton = event.target.closest('[data-action="switch-mode"]');
     if (switchButton) {
-      doSwitchMode(switchButton.dataset.mode);
+      doSwitchMode(switchButton.dataset.mode, false, switchButton.dataset.fresh === '1');
       return;
     }
     if (event.target.closest('[data-action="ending-new-game"]')) {
@@ -3862,7 +3882,7 @@ export function mountDashboard(root) {
     };
     if (isWarPhase(state)) {
       if (state.missionMode?.handoffRequired && !['mission-mode-reveal', 'war-menu', 'war-new', 'switch-mode'].includes(action)) return;
-      if (action === 'switch-mode') { doSwitchMode(control.dataset.mode); return; }
+      if (action === 'switch-mode') { doSwitchMode(control.dataset.mode, false, control.dataset.fresh === '1'); return; }
       if (action === 'war-history-toggle') { mapUi = { ...mapUi, historyCollapsed: !mapUi.historyCollapsed }; render(); return; }
       if (action === 'war-menu') { bots.stop(); hadSave = true; titleOpen = true; titleView = 'main'; renderTitle(); return; }
       if (action === 'war-online-create') { enterOnline(null); return; }
@@ -4065,7 +4085,7 @@ export function mountDashboard(root) {
     if (action === 'embassy-dismiss') { commit(demitirEmbaixador(state, control.dataset.contact)); return; }
     if (action === 'spy-install') { commit(instalarAgente(state, control.dataset.contact)); return; }
     if (action === 'spy-op') { commit(operacaoEspionagem(state, control.dataset.contact, control.dataset.op)); return; }
-    if (action === 'switch-mode') { doSwitchMode(control.dataset.mode, true); return; }
+    if (action === 'switch-mode') { doSwitchMode(control.dataset.mode, true, control.dataset.fresh === '1'); return; }
     if (action === 'image-reset') { writeUiPref('imageQuality', 'high'); writeUiPref('uiScale', 1); render(); return; }
     if (action === 'score-register') { saveRankingEntry(makeRankingEntry(state)); render(); return; }
     if (action === 'panel-fold') {

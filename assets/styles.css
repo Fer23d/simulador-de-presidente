@@ -1156,6 +1156,9 @@ html[data-quality="low"] *, html[data-quality="low"] *::before, html[data-qualit
 html[data-quality="low"] *, html[data-quality="low"] *::before, html[data-quality="low"] *::after { box-shadow: none !important; animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 .intel-lines { display: block; color: var(--cyan); line-height: 1.5; }
 .mode-switch-row { margin-top: 12px; align-items: center; flex-wrap: wrap; }
+.mode-switch-bar { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); background: rgba(6, 16, 14, .4); gap: 8px; }
+.mode-switch-bar .mode-switch-hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+.mode-switch-button.is-saved { border-color: var(--accent, #7dff9a); }
 .mode-switch-label { color: var(--muted); font-size: 12px; letter-spacing: .08em; }
 
 /* Modo competitivo local: usa o mesmo terminal e o mesmo mapa da Diplomacia. */
