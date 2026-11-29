@@ -183,6 +183,11 @@ body.theme-wasteland .sidebar { background: var(--screen); }
 .title-credits dl { display: grid; gap: 4px; margin: 0; }
 .title-credits dt { color: #c98a3a; font-size: 12px; letter-spacing: .14em; margin-top: 8px; }
 .title-credits dd { margin: 0; }
+.title-credits { text-align: center; }
+.credits-brand { margin: 0; color: #c98a3a; font-size: 12px; letter-spacing: .5em; }
+.title-credits dl { gap: 2px; margin: 10px 0 14px; }
+.title-credits dd + dt { margin-top: 14px; }
+.credits-legal { margin: 14px 0 0; color: #7a5424; font-size: 11px; letter-spacing: .12em; }
 .title-dedication { color: #e6bf58; font-style: italic; }
 .title-footer { position: absolute; z-index: 1; bottom: 14px; left: 0; right: 0; margin: 0; text-align: center; color: #7a5424; font-size: 12px; letter-spacing: .2em; }
 @keyframes title-flicker { 0%, 100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .55; } 94% { opacity: 1; } 96% { opacity: .75; } 97% { opacity: 1; } }
