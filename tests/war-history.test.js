@@ -69,10 +69,10 @@ test('sala online envia o historico aos convidados sem expor missoes', () => {
   assert.ok(snapshot.mode.history.every((item) => !/miss/i.test(item.text)));
 });
 
-test('tela: historico fica abaixo de Como jogar, recolhe e a animacao dos dados mostra um dado por lado', () => {
+test('tela: historico fica logo abaixo do mapa (antes de Como jogar), recolhe e a animacao dos dados mostra um dado por lado', () => {
   const state = match();
   const html = warScreenView(mobilizeTroops(state, 'bra', 1), { selected: 'arg', attackSourceId: 'bra' });
-  assert.ok(html.indexOf('war-rules') > 0 && html.indexOf('war-history') > html.indexOf('war-rules'), 'histórico depois de Como jogar');
+  assert.ok(html.indexOf('war-map-stage') > 0 && html.indexOf('war-history') > html.indexOf('war-map-stage') && html.indexOf('war-history') < html.indexOf('war-rules'), 'histórico entre o mapa e Como jogar');
   assert.match(html, /Histórico de jogadas/);
   assert.match(html, /Ana reforçou/);
   const collapsed = warScreenView(state, { historyCollapsed: true });
