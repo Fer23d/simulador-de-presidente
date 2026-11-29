@@ -49,8 +49,12 @@ test('botoes: sem slot um botao; com slot Continuar + Nova; faixa mostra a dica 
   assert.match(modeSwitchBar(vault, { disabled: true }), /Zere um modo/);
 });
 
-test('War mostra a faixa de troca so quando liberada e a partida nao acabou', () => {
+test('War mostra a faixa de troca sempre (desativada ate zerar um modo), menos no online e depois da vitoria', () => {
   const state = revealMissionTurn(startMissionMatch(base(), 2, ['A', 'B'], () => 0.3));
   assert.match(warScreenView(state, { canSwitch: true }), /mode-switch-bar/);
-  assert.doesNotMatch(warScreenView(state, {}), /mode-switch-bar/);
+  const locked = warScreenView(state, {});
+  assert.match(locked, /mode-switch-bar/);
+  assert.match(locked, /data-action="switch-mode"[^>]*disabled/);
+  assert.doesNotMatch(warScreenView(state, { canSwitch: true }), /data-action="switch-mode"[^>]*disabled/);
+  assert.doesNotMatch(warScreenView(state, { online: { status: 'connected', host: true, started: true, playerId: 'player-1', members: [] } }), /mode-switch-bar/);
 });
