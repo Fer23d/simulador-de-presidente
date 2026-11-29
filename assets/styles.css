@@ -1346,3 +1346,28 @@ body.war-mode #app { max-width: none; padding: 0; }
 .war-battle { flex-wrap: wrap; }
 .war-battle > div:last-child { flex: 1 1 100%; min-width: 0; }
 .war-dice-compare { flex-wrap: wrap; }
+
+/* Painel do turno do War: blocos separados, relogio ao lado do nome e reforcos em barrinhas */
+.war-turn-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.war-turn-head h2 { margin: 4px 0 8px; overflow-wrap: break-word; }
+.war-turn-head .war-turn-clock { flex: none; margin: 0 0 12px; padding: 6px 10px; border: 1px solid currentColor; font-size: 1rem; white-space: nowrap; }
+.war-reinforcement-copy { display: grid; gap: 8px; margin: 2px 0 14px; padding: 12px; border: 1px solid var(--war-line); background: #142029; }
+.war-reinf-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.war-reinf-top span { color: var(--war-muted); font-size: 14px; }
+.war-reinf-top strong { font-size: 1.5rem; color: #f4dfb9; }
+.war-pips { display: flex; flex-wrap: wrap; gap: 4px; }
+.war-pips i { width: 16px; height: 8px; background: var(--command-color, #d5b678); }
+.war-pips i.is-used { opacity: .2; }
+.war-reinforcement-copy small { color: var(--war-muted); font-size: 13px; }
+.war-turn .war-turn-status { margin: 0 0 14px; padding: 10px 12px; border-left: 3px solid var(--command-color, #d5b678); background: #172229; }
+.war-block { margin: 14px 0; padding: 14px; border: 1px solid var(--war-line); background: #121b22; }
+.war-mission-block .war-secret { margin-top: 10px; }
+.war-mission-block .war-fine { margin: 10px 0 0; }
+.war-target.war-block { margin: 14px 0; padding: 14px; border: 1px solid var(--war-line); }
+.war-warning { padding: 8px 10px; border-left: 3px solid #ff9ba6; background: #2a1a1f; color: #ffd3d8; }
+.war-how { margin: 12px 0 0; }
+.war-how summary { cursor: pointer; color: var(--war-muted); font-size: 14px; }
+.war-how .war-fine { margin: 8px 0 0; font-size: 14px; }
+.war-turn-end { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--war-line); }
+.war-end-turn.is-ready { background: #dec08c; color: #121b20; font-weight: 700; }
+.war-score-title { margin: 20px 0 4px; }
