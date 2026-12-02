@@ -1388,3 +1388,16 @@ body.war-mode #app { max-width: none; padding: 0; }
 .mode-intro-tip { margin: 0 0 14px; color: #e6bf58; font-size: 14px; line-height: 1.45; }
 .mode-intro-off { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: #9db1b6; font-size: 13px; cursor: pointer; }
 .mode-intro-card .primary-action { width: 100%; min-height: 46px; }
+
+/* Tela MODOS do menu inicial */
+.title-modes { width: min(560px, 100%); }
+.title-modes-hint { color: #c98a3a; font-size: 13px; text-align: center; }
+.title-mode-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; width: 100%; }
+.title-mode { display: grid; gap: 10px; padding: 12px; border: 2px solid #5a3a10; background: rgba(20, 10, 2, .7); }
+.title-mode.is-current { border-color: #ffb000; }
+.title-mode-info { display: grid; gap: 4px; text-align: left; }
+.title-mode-info strong { color: #ffcf7a; font: 13px 'Press Start 2P', monospace; }
+.title-mode-info span { color: #e6cfa0; font-size: 13px; line-height: 1.4; }
+.title-mode-info em { color: #9fe8a8; font-size: 12px; font-style: normal; letter-spacing: .08em; }
+.title-mode-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.title-mode-actions .title-button { flex: 1 1 120px; font-size: 11px; padding: 10px 12px; }

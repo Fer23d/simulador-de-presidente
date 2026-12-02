@@ -37,24 +37,23 @@ test('leitura e gravacao no armazenamento, inclusive quando ele recusa', () => {
   assert.deepEqual(savedModeIds(readSlots({ getItem() { throw new Error('x'); } })), []);
 });
 
-test('botoes: sem slot um botao; com slot Continuar + Nova; faixa mostra a dica quando travada', () => {
+test('botoes: sem slot um botao; com slot Continuar + Nova; faixa sem bloqueio', () => {
   const vault = trocarDeModo(base(), 'vault');
   const plain = modeSwitchButtons(vault, { slots: normalizeSlots(null) });
   assert.equal((plain.match(/data-action="switch-mode"/g) ?? []).length, 2);
   assert.doesNotMatch(plain, /Continuar/);
-  const saved = modeSwitchButtons(vault, { slots: saveToSlots(null, base()) });
+  const running = revealMissionTurn(startMissionMatch(base(), 2, ['A', 'B'], () => 0.3));
+  const saved = modeSwitchButtons(vault, { slots: saveToSlots(null, running) });
   assert.match(saved, /Continuar War/);
   assert.match(saved, /data-fresh="1"/);
-  assert.match(modeSwitchBar(vault, { disabled: true }), /disabled/);
-  assert.match(modeSwitchBar(vault, { disabled: true }), /Zere um modo/);
+  assert.doesNotMatch(modeSwitchBar(vault), /Zere um modo/);
+  assert.match(modeSwitchBar(vault), /A partida atual fica guardada/);
 });
 
-test('War mostra a faixa de troca sempre (desativada ate zerar um modo), menos no online e depois da vitoria', () => {
+test('War mostra a faixa de troca ativa desde o comeco, menos no online e depois da vitoria', () => {
   const state = revealMissionTurn(startMissionMatch(base(), 2, ['A', 'B'], () => 0.3));
-  assert.match(warScreenView(state, { canSwitch: true }), /mode-switch-bar/);
-  const locked = warScreenView(state, {});
-  assert.match(locked, /mode-switch-bar/);
-  assert.match(locked, /data-action="switch-mode"[^>]*disabled/);
-  assert.doesNotMatch(warScreenView(state, { canSwitch: true }), /data-action="switch-mode"[^>]*disabled/);
+  const open = warScreenView(state, {});
+  assert.match(open, /mode-switch-bar/);
+  assert.doesNotMatch(open, /data-action="switch-mode"[^>]*disabled/);
   assert.doesNotMatch(warScreenView(state, { online: { status: 'connected', host: true, started: true, playerId: 'player-1', members: [] } }), /mode-switch-bar/);
 });

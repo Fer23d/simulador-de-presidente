@@ -21,6 +21,6 @@ export function modeSwitchRow(state) {
 
 // Faixa fina no topo de Vault e Cidade: a troca nao fica escondida em Meu Perfil.
 export function modeSwitchBar(state, { disabled = false } = {}) {
-  const hint = disabled ? 'Zere um modo para liberar a troca (final do Vault, epílogo da Cidade ou missão cumprida no War).' : 'A partida atual fica guardada neste modo.';
+  const hint = 'A partida atual fica guardada neste modo.';
   return `<div class="action-row mode-switch-row mode-switch-bar"><span class="mode-switch-label" title="${hint}">TROCAR DE MODO</span>${modeSwitchButtons(state, { disabled })}<button type="button" class="quiet-action mode-intro-button" data-action="mode-intro-open" data-mode="${getGameMode(state)}" title="Explica como o modo atual funciona">? Como funciona</button><small class="mode-switch-hint">${hint}</small></div>`;
 }

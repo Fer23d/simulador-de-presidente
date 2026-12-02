@@ -36,12 +36,12 @@ test('trocar de modo comeca uma partida nova no mesmo pais e perfil', () => {
   assert.equal(getGameMode(trocarDeModo(s, 'city', 'inexistente')), 'city', 'origem invalida cai na padrao');
 });
 
-test('liberacao da troca: fica aberta depois que a conta zera um modo', () => {
+test('troca de modo e livre desde o comeco; zerar um modo continua sendo registrado', () => {
   const s = base();
-  assert.equal(canSwitchMode(s, {}), false);
+  assert.equal(canSwitchMode(s, {}), true, 'conta nova ja pode trocar');
   const done = markModeDone({}, { ...s, monthCounter: 130 });
   assert.equal(done.presidency, true);
-  assert.equal(canSwitchMode(s, done), true, 'conta ja zerou um modo');
+  assert.equal(canSwitchMode(s, done), true);
   assert.deepEqual(normalizeModesDone(null), { presidency: false, vault: false, city: false });
   assert.deepEqual(markModeDone({ vault: true }, s), { presidency: false, vault: true, city: false });
 });

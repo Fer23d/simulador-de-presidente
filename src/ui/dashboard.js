@@ -17,7 +17,7 @@ import { MIN_ATTACK_SHARE, describeOdds, getAttackStatus, getBaseForce, getReinf
 import { getCapitalId } from '../core/deployments.js';
 import { MODES, MODES_DONE_PREF, canSwitchMode, markModeDone, normalizeModesDone } from '../core/mode_switch.js';
 import { modeSwitchBar, modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
-import { clearSlot, readSlots, saveToSlots, writeSlots } from '../core/mode_slots.js';
+import { clearSlot, readSlots, savedModeIds, saveToSlots, writeSlots } from '../core/mode_slots.js';
 import { MODE_INTRO_OFF_PREF, modeIntroEnabled } from '../core/mode_intro.js';
 import { mountModeIntro } from './mode_intro_ui.js';
 import { QUALITY_LEVELS, SCALE_MAX, SCALE_MIN, SCALE_STEP, normalizeImageSettings } from '../core/image_settings.js';
@@ -388,12 +388,29 @@ export function oilDerrickView(state, slot, now = Date.now()) {
   return `<section class="bunker-dialog oil-dialog" role="dialog" aria-modal="true" aria-labelledby="oil-title" data-oil-panel="${slot}"><p class="eyebrow">/// SUPERFÍCIE · CAMPO DE PETRÓLEO ///</p><div class="oil-header"><canvas class="oil-preview" width="220" height="150" data-oil-preview="${Math.max(1, level)}" aria-hidden="true"></canvas><div><h2 id="oil-title">${title}</h2><p class="oil-level">${status ? `NÍVEL ${level}` : 'TERRENO LIVRE'} <span class="oil-stars" aria-label="Nível ${level} de ${OIL_MAX_LEVEL}">${stars}</span></p><p class="oil-reserve">🛢 RESERVA DO VAULT: ${formatNumber.format(state.oil ?? 0)} BARRIS</p></div></div><div data-oil-live>${oilDerrickLiveView(state, slot, now)}</div></section>`;
 }
 
-export function titleScreenView({ view = 'main', hasSave = false, audio = {}, tutorialEnabled = true } = {}) {
+// Tela MODOS do menu: os tres modos, o atual marcado e, quando ha partida guardada, Continuar e Nova.
+function titleModesPanel({ hasSave, currentMode, savedModes }) {
+  const rows = MODES.map((mode) => {
+    const current = mode.id === currentMode;
+    const saved = savedModes.includes(mode.id);
+    const tag = current ? '<em>Modo atual</em>' : saved ? '<em>Partida guardada</em>' : '';
+    const buttons = current
+      ? (hasSave ? '<button type="button" class="title-button is-primary" data-title-action="continue">CONTINUAR</button>' : '<button type="button" class="title-button is-primary" data-title-action="new-game">JOGAR</button>')
+      : saved
+        ? `<button type="button" class="title-button is-primary" data-title-switch="${mode.id}">CONTINUAR</button><button type="button" class="title-button" data-title-switch="${mode.id}" data-fresh="1">NOVA</button>`
+        : `<button type="button" class="title-button is-primary" data-title-switch="${mode.id}">JOGAR</button>`;
+    return `<li class="title-mode${current ? ' is-current' : ''}"><div class="title-mode-info"><strong>${mode.icon} ${escapeHtml(mode.label)}</strong><span>${escapeHtml(mode.text)}</span>${tag}</div><div class="title-mode-actions">${buttons}</div></li>`;
+  }).join('');
+  return `<div class="title-panel title-modes"><h2>MODOS</h2><p class="title-modes-hint">Troque quando quiser: a partida atual fica guardada e você volta a ela depois.</p><ul class="title-mode-list">${rows}</ul><div class="title-menu"><button type="button" class="title-button" data-title-action="main" autofocus>VOLTAR</button></div></div>`;
+}
+
+export function titleScreenView({ view = 'main', hasSave = false, audio = {}, tutorialEnabled = true, currentMode = 'presidency', savedModes = [] } = {}) {
   const { muted, volume } = normalizeAudioSettings(audio);
   const panels = {
-    main: `<nav class="title-menu" aria-label="Menu principal">${hasSave ? '<button type="button" class="title-button is-primary" data-title-action="continue" autofocus>CONTINUAR</button>' : ''}<button type="button" class="title-button${hasSave ? '' : ' is-primary'}" data-title-action="${hasSave ? 'confirm-new' : 'new-game'}" ${hasSave ? '' : 'autofocus'}>NOVO JOGO</button><button type="button" class="title-button" data-title-action="story-replay">HISTÓRIA</button><button type="button" class="title-button" data-title-action="options">OPÇÕES</button><button type="button" class="title-button" data-title-action="credits">CRÉDITOS</button></nav>`,
+    main: `<nav class="title-menu" aria-label="Menu principal">${hasSave ? '<button type="button" class="title-button is-primary" data-title-action="continue" autofocus>CONTINUAR</button>' : ''}<button type="button" class="title-button${hasSave ? '' : ' is-primary'}" data-title-action="${hasSave ? 'confirm-new' : 'new-game'}" ${hasSave ? '' : 'autofocus'}>NOVO JOGO</button><button type="button" class="title-button" data-title-action="modes">MODOS</button><button type="button" class="title-button" data-title-action="story-replay">HISTÓRIA</button><button type="button" class="title-button" data-title-action="options">OPÇÕES</button><button type="button" class="title-button" data-title-action="credits">CRÉDITOS</button></nav>`,
     'confirm-new': `<div class="title-panel" role="alertdialog" aria-labelledby="title-confirm"><h2 id="title-confirm">COMEÇAR DE NOVO?</h2><p>A partida salva será apagada. Finais descobertos, enciclopédia e skins continuam com você.</p><div class="title-menu"><button type="button" class="title-button is-danger" data-title-action="new-game" autofocus>SIM, NOVO JOGO</button><button type="button" class="title-button" data-title-action="main">VOLTAR</button></div></div>`,
     options: `<div class="title-panel"><h2>OPÇÕES</h2><label class="title-option"><span>VOLUME</span><input type="range" min="0" max="100" value="${Math.round(volume * 100)}" data-title-volume aria-label="Volume"></label><label class="title-option"><span>SOM MUDO</span><input type="checkbox" data-title-mute ${muted ? 'checked' : ''}></label><label class="title-option"><span>TUTORIAL E DICAS</span><input type="checkbox" data-title-tutorial ${tutorialEnabled ? 'checked' : ''}></label><div class="title-menu"><button type="button" class="title-button" data-title-action="restart-tutorial">REINICIAR TUTORIAL</button><button type="button" class="title-button" data-title-action="fullscreen">TELA CHEIA</button><button type="button" class="title-button" data-title-action="main" autofocus>VOLTAR</button></div><p class="title-status" data-title-status role="status"></p></div>`,
+    modes: titleModesPanel({ hasSave, currentMode, savedModes }),
     credits: `<div class="title-panel title-credits"><h2>CRÉDITOS</h2><dl><dt>UMA PRODUÇÃO</dt><dd>LAST OFFICE</dd><dt>MODOS DE JOGO</dt><dd>War · Vault · Cidade</dd><dt>EXPERIÊNCIA</dt><dd>100 países, missões secretas e partidas online</dd><dt>AGRADECIMENTOS ESPECIAIS</dt><dd>A cada jogador que testou, sugeriu e voltou para mais uma partida.</dd></dl><p class="title-dedication">Para quem ficou do lado de fora da porta.</p><p class="credits-legal">© 2026 LAST OFFICE · Todos os direitos reservados</p><div class="title-menu"><button type="button" class="title-button" data-title-action="main" autofocus>VOLTAR</button></div></div>`,
   };
   return `<section class="title-screen" role="dialog" aria-modal="true" aria-labelledby="title-logo" data-title-view="${view}"><canvas class="title-ash" aria-hidden="true"></canvas><div class="title-content"><p class="title-kicker">/// TERMINAL DO ÚLTIMO GABINETE ///</p><h1 id="title-logo" class="title-logo">LAST OFFICE</h1><p class="title-tagline">APÓS A GUERRA, TUDO MUDA</p>${panels[view] ?? panels.main}</div><p class="title-footer">PRESSIONE ENTER · ESC VOLTA</p></section>`;
@@ -446,7 +463,7 @@ function modePanel(state) {
   const done = normalizeModesDone(readUiPrefs()[MODES_DONE_PREF]);
   const open = canSwitchMode(state, done);
   const list = MODES.map((mode) => `<li>${mode.icon} <strong>${mode.label}</strong>${done[mode.id] ? ' · zerado' : ''} · ${escapeHtml(mode.text)}</li>`).join('');
-  return `<section class="panel mode-switch-panel"><div class="panel-heading"><div><p class="eyebrow">Progresso da conta</p><h2>Trocar de modo</h2></div></div><ul class="ranking-list">${list}</ul><p class="notice">${open ? 'Você já zerou um modo: pode começar em outro. A partida atual será substituída.' : 'Zere um modo (um final do Vault, o epílogo da Cidade, um fim de jogo ou uma missão histórica na Presidência, ou 10 anos no poder) para liberar a troca.'}</p><div class="action-row">${modeSwitchButtons(state, { disabled: !open })}</div></section>`;
+  return `<section class="panel mode-switch-panel"><div class="panel-heading"><div><p class="eyebrow">Progresso da conta</p><h2>Trocar de modo</h2></div></div><ul class="ranking-list">${list}</ul><p class="notice">A troca é livre: a partida atual fica guardada e você volta a ela quando quiser.</p><div class="action-row">${modeSwitchButtons(state, { disabled: !open })}</div></section>`;
 }
 
 function imagePanel() {
@@ -2489,7 +2506,7 @@ export function mountDashboard(root) {
     } else if (titleView === 'story') {
       const scenes = getStoryScenes(language, state.playerProfile?.name);
       titleScreen.innerHTML = storyOnboardingView({ language, scene: scenes[Math.min(storyIndex, scenes.length - 1)], replay: storyReplay });
-    } else titleScreen.innerHTML = titleScreenView({ view: titleView, hasSave: hadSave, audio: audio.settings, tutorialEnabled: tutorial.enabled });
+    } else titleScreen.innerHTML = titleScreenView({ view: titleView, hasSave: hadSave, audio: audio.settings, tutorialEnabled: tutorial.enabled, currentMode: getGameMode(state), savedModes: savedModeIds(readSlots()) });
     titleScreen.querySelector('[autofocus]')?.focus();
     if (viewChanged || titleAshFrame === null) animateTitleAsh();
     audio.setMood('vault_night');
@@ -2596,6 +2613,13 @@ export function mountDashboard(root) {
 
   titleScreen.addEventListener('click', (event) => {
     if (titleView === 'boot') { leaveBoot(); return; }
+    const switchButton = event.target.closest('[data-title-switch]');
+    if (switchButton) {
+      const { titleSwitch: targetMode, fresh } = switchButton.dataset;
+      closeTitle();
+      doSwitchMode(targetMode, false, fresh === '1');
+      return;
+    }
     const action = event.target.closest('[data-title-action]')?.dataset.titleAction;
     if (!action) return;
     if (action === 'continue') {
@@ -2677,7 +2701,7 @@ export function mountDashboard(root) {
       return;
     }
     if (titleOpen && titleView === 'story' && event.key === 'Escape') { finishStory(); return; }
-    if (titleOpen && ['options', 'credits', 'confirm-new'].includes(titleView) && event.key === 'Escape') {
+    if (titleOpen && ['options', 'credits', 'confirm-new', 'modes'].includes(titleView) && event.key === 'Escape') {
       titleView = 'main';
       renderTitle();
     }
