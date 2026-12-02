@@ -229,10 +229,12 @@ test('the city screen has the whole build palette, speed controls, clock and a m
   assert.equal(cityEpilogueView(state), '');
 });
 
-test('leaving the Vault: only the doors that open offer to rebuild, and the city takes over the screen', async () => {
+test('leaving the Vault: o botao de reconstruir so existe com o modo Cidade ligado, e a cidade assume a tela', async () => {
   const { doorView } = await import('../src/ui/dashboard.js');
-  assert.match(doorView(vaultEnding('republic')), /data-action="start-city"/);
-  assert.match(doorView(vaultEnding('exile')), /data-action="start-city"/);
+  const { CITY_MODE_ENABLED } = await import('../src/core/mode_switch.js');
+  const rebuild = CITY_MODE_ENABLED ? assert.match : assert.doesNotMatch;
+  rebuild(doorView(vaultEnding('republic')), /data-action="start-city"/);
+  rebuild(doorView(vaultEnding('exile')), /data-action="start-city"/);
   assert.doesNotMatch(doorView(vaultEnding('sealed')), /start-city/);
   assert.match(doorView(vaultEnding('sealed')), /data-action="ending-new-game"/);
   assert.equal(doorView(cityState()), '', 'no epilogue over a running city');

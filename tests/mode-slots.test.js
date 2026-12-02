@@ -40,7 +40,7 @@ test('leitura e gravacao no armazenamento, inclusive quando ele recusa', () => {
 test('botoes: sem slot um botao; com slot Continuar + Nova; faixa sem bloqueio', () => {
   const vault = trocarDeModo(base(), 'vault');
   const plain = modeSwitchButtons(vault, { slots: normalizeSlots(null) });
-  assert.equal((plain.match(/data-action="switch-mode"/g) ?? []).length, 2);
+  assert.equal((plain.match(/data-action="switch-mode"/g) ?? []).length, 1, 'so o War: a Cidade esta escondida');
   assert.doesNotMatch(plain, /Continuar/);
   const running = revealMissionTurn(startMissionMatch(base(), 2, ['A', 'B'], () => 0.3));
   const saved = modeSwitchButtons(vault, { slots: saveToSlots(null, running) });

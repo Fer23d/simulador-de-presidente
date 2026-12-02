@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState, trocarDeModo } from '../src/core/game-state.js';
 import { getGameMode } from '../src/core/levels.js';
-import { canSwitchMode, getOtherModes, isModeCompleted, markModeDone, normalizeModesDone } from '../src/core/mode_switch.js';
+import { ALL_MODES, CITY_MODE_ENABLED, canSwitchMode, getOtherModes, isModeCompleted, markModeDone, normalizeModesDone } from '../src/core/mode_switch.js';
 import { modeSwitchRow } from '../src/ui/mode_switch_ui.js';
 
 const base = () => ({ ...createGameState('bra', { name: 'P', language: 'pt-BR' }), monthCounter: 10 });
@@ -46,12 +46,15 @@ test('troca de modo e livre desde o comeco; zerar um modo continua sendo registr
   assert.deepEqual(markModeDone({ vault: true }, s), { presidency: false, vault: true, city: false });
 });
 
-test('botoes mostram os outros dois modos', () => {
+test('botoes mostram so os outros modos disponiveis (a Cidade esta escondida)', () => {
   const s = base();
-  assert.deepEqual(getOtherModes(s).map((m) => m.id), ['vault', 'city']);
+  assert.deepEqual(getOtherModes(s).map((m) => m.id), ['vault']);
+  assert.deepEqual(ALL_MODES.map((m) => m.id), ['presidency', 'vault', 'city'], 'a Cidade continua guardada na lista completa');
+  assert.equal(CITY_MODE_ENABLED, false);
+  assert.deepEqual(normalizeModesDone(null), { presidency: false, vault: false, city: false }, 'progresso da Cidade nao se perde');
   const html = modeSwitchRow(s);
   assert.match(html, /data-mode="vault"/);
-  assert.match(html, /data-mode="city"/);
+  assert.doesNotMatch(html, /data-mode="city"/);
   assert.doesNotMatch(html, /data-mode="presidency"/);
 });
 

@@ -15,7 +15,7 @@ import { getCapitalStatus } from '../core/capital.js';
 import { describePressure, getPlayerNuclearPressure, getPrograms, getRaceActionStatus, normalizeNuclearRace } from '../core/nuclear_race.js';
 import { MIN_ATTACK_SHARE, describeOdds, getAttackStatus, getBaseForce, getReinforcementStatus, normalizeOffensives } from '../core/offensives.js';
 import { getCapitalId } from '../core/deployments.js';
-import { MODES, MODES_DONE_PREF, canSwitchMode, markModeDone, normalizeModesDone } from '../core/mode_switch.js';
+import { CITY_MODE_ENABLED, MODES, MODES_DONE_PREF, canSwitchMode, markModeDone, normalizeModesDone } from '../core/mode_switch.js';
 import { modeSwitchBar, modeSwitchButtons, modeSwitchRow } from './mode_switch_ui.js';
 import { clearSlot, readSlots, savedModeIds, saveToSlots, writeSlots } from '../core/mode_slots.js';
 import { MODE_INTRO_OFF_PREF, modeIntroEnabled } from '../core/mode_intro.js';
@@ -411,7 +411,7 @@ export function titleScreenView({ view = 'main', hasSave = false, audio = {}, tu
     'confirm-new': `<div class="title-panel" role="alertdialog" aria-labelledby="title-confirm"><h2 id="title-confirm">COMEÇAR DE NOVO?</h2><p>A partida salva será apagada. Finais descobertos, enciclopédia e skins continuam com você.</p><div class="title-menu"><button type="button" class="title-button is-danger" data-title-action="new-game" autofocus>SIM, NOVO JOGO</button><button type="button" class="title-button" data-title-action="main">VOLTAR</button></div></div>`,
     options: `<div class="title-panel"><h2>OPÇÕES</h2><label class="title-option"><span>VOLUME</span><input type="range" min="0" max="100" value="${Math.round(volume * 100)}" data-title-volume aria-label="Volume"></label><label class="title-option"><span>SOM MUDO</span><input type="checkbox" data-title-mute ${muted ? 'checked' : ''}></label><label class="title-option"><span>TUTORIAL E DICAS</span><input type="checkbox" data-title-tutorial ${tutorialEnabled ? 'checked' : ''}></label><div class="title-menu"><button type="button" class="title-button" data-title-action="restart-tutorial">REINICIAR TUTORIAL</button><button type="button" class="title-button" data-title-action="fullscreen">TELA CHEIA</button><button type="button" class="title-button" data-title-action="main" autofocus>VOLTAR</button></div><p class="title-status" data-title-status role="status"></p></div>`,
     modes: titleModesPanel({ hasSave, currentMode, savedModes }),
-    credits: `<div class="title-panel title-credits"><h2>CRÉDITOS</h2><dl><dt>UMA PRODUÇÃO</dt><dd>LAST OFFICE</dd><dt>MODOS DE JOGO</dt><dd>War · Vault · Cidade</dd><dt>EXPERIÊNCIA</dt><dd>100 países, missões secretas e partidas online</dd><dt>AGRADECIMENTOS ESPECIAIS</dt><dd>A cada jogador que testou, sugeriu e voltou para mais uma partida.</dd></dl><p class="title-dedication">Para quem ficou do lado de fora da porta.</p><p class="credits-legal">© 2026 LAST OFFICE · Todos os direitos reservados</p><div class="title-menu"><button type="button" class="title-button" data-title-action="main" autofocus>VOLTAR</button></div></div>`,
+    credits: `<div class="title-panel title-credits"><h2>CRÉDITOS</h2><dl><dt>UMA PRODUÇÃO</dt><dd>LAST OFFICE</dd><dt>MODOS DE JOGO</dt><dd>${MODES.map((mode) => mode.label).join(' · ')}</dd><dt>EXPERIÊNCIA</dt><dd>100 países, missões secretas e partidas online</dd><dt>AGRADECIMENTOS ESPECIAIS</dt><dd>A cada jogador que testou, sugeriu e voltou para mais uma partida.</dd></dl><p class="title-dedication">Para quem ficou do lado de fora da porta.</p><p class="credits-legal">© 2026 LAST OFFICE · Todos os direitos reservados</p><div class="title-menu"><button type="button" class="title-button" data-title-action="main" autofocus>VOLTAR</button></div></div>`,
   };
   return `<section class="title-screen" role="dialog" aria-modal="true" aria-labelledby="title-logo" data-title-view="${view}"><canvas class="title-ash" aria-hidden="true"></canvas><div class="title-content"><p class="title-kicker">/// TERMINAL DO ÚLTIMO GABINETE ///</p><h1 id="title-logo" class="title-logo">LAST OFFICE</h1><p class="title-tagline">APÓS A GUERRA, TUDO MUDA</p>${panels[view] ?? panels.main}</div><p class="title-footer">PRESSIONE ENTER · ESC VOLTA</p></section>`;
 }
@@ -2128,7 +2128,7 @@ function epilogueView(state, trophies) {
   const found = new Set(createTrophies(trophies).endings);
   const gallery = Object.values(ENDINGS).map((item) => `<span class="ending-trophy${found.has(item.id) ? ' is-found' : ''}" title="${found.has(item.id) ? escapeHtml(item.title) : '???'}">${found.has(item.id) ? item.icon : '?'}</span>`).join('');
   const population = (state.inhabitants ?? []).length;
-  return `<section class="door-dialog epilogue" role="dialog" aria-modal="true" aria-labelledby="ending-title"><p class="story-classification">/// FIM · ${Math.floor((Number(state.ending.month) || 0) / 12)} ANOS NO VAULT · ${population} SOBREVIVENTES ///</p><div class="ending-icon" aria-hidden="true">${ending.icon}</div><h2 id="ending-title">${escapeHtml(ending.title.toUpperCase())}</h2><p class="story-typewriter ending-story">${escapeHtml(getEndingStory(state, ending.id))}</p><blockquote class="ending-epigraph">“${escapeHtml(ending.epigraph)}”</blockquote><p class="ending-gallery-label">FINAIS DESCOBERTOS · ${found.size}/${Object.keys(ENDINGS).length}</p><div class="ending-gallery">${gallery}</div><div class="action-row">${CITY_ORIGINS[ending.id] ? '<button type="button" class="wasteland-command-button" data-action="start-city">[ RECONSTRUIR O MUNDO ]</button>' : ''}<button type="button" class="${CITY_ORIGINS[ending.id] ? 'quiet-action' : 'wasteland-command-button'}" data-action="ending-new-game">[ NOVA PARTIDA ]</button></div>${modeSwitchRow(state)}</section>`;
+  return `<section class="door-dialog epilogue" role="dialog" aria-modal="true" aria-labelledby="ending-title"><p class="story-classification">/// FIM · ${Math.floor((Number(state.ending.month) || 0) / 12)} ANOS NO VAULT · ${population} SOBREVIVENTES ///</p><div class="ending-icon" aria-hidden="true">${ending.icon}</div><h2 id="ending-title">${escapeHtml(ending.title.toUpperCase())}</h2><p class="story-typewriter ending-story">${escapeHtml(getEndingStory(state, ending.id))}</p><blockquote class="ending-epigraph">“${escapeHtml(ending.epigraph)}”</blockquote><p class="ending-gallery-label">FINAIS DESCOBERTOS · ${found.size}/${Object.keys(ENDINGS).length}</p><div class="ending-gallery">${gallery}</div><div class="action-row">${CITY_MODE_ENABLED && CITY_ORIGINS[ending.id] ? '<button type="button" class="wasteland-command-button" data-action="start-city">[ RECONSTRUIR O MUNDO ]</button>' : ''}<button type="button" class="${CITY_ORIGINS[ending.id] ? 'quiet-action' : 'wasteland-command-button'}" data-action="ending-new-game">[ NOVA PARTIDA ]</button></div>${modeSwitchRow(state)}</section>`;
 }
 
 // História de abertura em cenas; sem indice, mostra a ultima (o alerta de comando).
@@ -2172,7 +2172,7 @@ export function mountDashboard(root) {
   if (!root) {
     throw new Error('Elemento raiz do dashboard não encontrado.');
   }
-  const localCityPreview = typeof window !== 'undefined'
+  const localCityPreview = CITY_MODE_ENABLED && typeof window !== 'undefined'
     && ['localhost', '127.0.0.1'].includes(window.location.hostname)
     && new URLSearchParams(window.location.search).get('preview') === 'city';
   const createLocalCityPreview = () => {
@@ -3653,7 +3653,7 @@ export function mountDashboard(root) {
       if (adopting) playBark();
       return;
     }
-    if (event.target.closest('[data-action="start-city"]')) {
+    if (CITY_MODE_ENABLED && event.target.closest('[data-action="start-city"]')) {
       commit(checkStoryChapters(startCity(state)));
       return;
     }

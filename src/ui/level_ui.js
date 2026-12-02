@@ -1,10 +1,11 @@
 import { describeLevelGate, DOOR_REQUIRED_LEVEL, describeLevelReward, getGameMode, getLevelProgress, getLevelTier, getModeLabel, MAX_LEVEL,
   TIER_MULTIPLIER } from '../core/levels.js';
+import { CITY_MODE_ENABLED } from '../core/mode_switch.js';
 import { getUiLanguage, translateUiText, uiText } from '../core/i18n.js';
 
 const escapeText = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
-export const LEVEL_MODES = Object.freeze(['presidency', 'vault', 'city']);
+export const LEVEL_MODES = Object.freeze(['presidency', 'vault', ...(CITY_MODE_ENABLED ? ['city'] : [])]);
 
 function levelText(state, value) {
   return translateUiText(value, getUiLanguage(state));
