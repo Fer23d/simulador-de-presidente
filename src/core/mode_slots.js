@@ -17,8 +17,11 @@ export function normalizeSlots(value) {
   return Object.fromEntries(MODE_IDS.map((id) => [id, typeof value?.[id] === 'string' && value[id].length > 2 ? value[id] : null]));
 }
 
+// No War sem partida iniciada (so o setup) nao ha nada para guardar.
+const isRunEmpty = (state) => getGameMode(state) === 'presidency' && !state?.missionMode?.active;
+
 export function saveToSlots(slots, state) {
-  if (!state || isRunFinished(state)) return normalizeSlots(slots);
+  if (!state || isRunFinished(state) || isRunEmpty(state)) return normalizeSlots(slots);
   return { ...normalizeSlots(slots), [getGameMode(state)]: JSON.stringify({ ...state, lastSeenAt: Date.now() }) };
 }
 

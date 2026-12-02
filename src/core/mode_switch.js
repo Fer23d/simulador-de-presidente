@@ -31,9 +31,10 @@ export function markModeDone(done, state) {
   return isModeCompleted(state) ? { ...current, [getGameMode(state)]: true } : current;
 }
 
-// A troca fica liberada quando o modo atual esta zerado ou a conta ja zerou algum modo.
-export function canSwitchMode(state, done) {
-  return isModeCompleted(state) || Object.values(normalizeModesDone(done)).some(Boolean);
+// A troca e livre desde o comeco: a partida atual fica guardada no slot do modo (mode_slots.js), entao nada se perde.
+// Os argumentos continuam na assinatura porque os chamadores antigos ainda os passam.
+export function canSwitchMode() {
+  return true;
 }
 
 export const getOtherModes = (state) => MODES.filter((mode) => mode.id !== getGameMode(state));
