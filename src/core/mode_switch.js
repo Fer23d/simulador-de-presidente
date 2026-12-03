@@ -2,11 +2,18 @@
 // comecar em qualquer outro. O id 'presidency' e o do modo inicial, hoje exibido como War. O progresso fica na conta.
 import { getGameMode } from './levels.js';
 
-export const MODES = Object.freeze([
+// Chave do modo Cidade: false esconde o modo do jogo (menu, trocas, niveis, botao do epilogo do Vault) sem apagar nada.
+// Todo o codigo, os dados e os saves da Cidade continuam guardados; para reativar basta virar para true.
+export const CITY_MODE_ENABLED = false;
+
+export const ALL_MODES = Object.freeze([
   Object.freeze({ id: 'presidency', label: 'War', icon: '🌍', text: 'Dispute o mapa com 2 a 6 jogadores e cumpra sua missão secreta.' }),
   Object.freeze({ id: 'vault', label: 'Vault', icon: '☢️', text: 'Comande a colônia subterrânea depois da bomba.' }),
   Object.freeze({ id: 'city', label: 'Cidade', icon: '🏙️', text: 'Reconstrua o mundo, construção por construção.' }),
 ]);
+
+// Modos oferecidos ao jogador agora.
+export const MODES = Object.freeze(ALL_MODES.filter((mode) => mode.id !== 'city' || CITY_MODE_ENABLED));
 
 export const PRESIDENCY_MILESTONE_MONTHS = 120;
 export const MODES_DONE_PREF = 'modesDone';
@@ -23,7 +30,7 @@ export function isModeCompleted(state) {
 }
 
 export function normalizeModesDone(value) {
-  return Object.fromEntries(MODES.map((mode) => [mode.id, value?.[mode.id] === true]));
+  return Object.fromEntries(ALL_MODES.map((mode) => [mode.id, value?.[mode.id] === true]));
 }
 
 export function markModeDone(done, state) {

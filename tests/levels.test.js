@@ -224,7 +224,8 @@ test('the track lists all 60 levels with the prize of each, in the chosen mode',
   assert.match(html, /faltam 11 níveis/);
   assert.match(html, /Próximo prêmio especial: nível 15 ★\./);
   assert.match(html, /×1[^]*×2[^]*×4/, 'the rules explain the multipliers');
-  for (const id of ['presidency', 'vault', 'city']) assert.match(html, new RegExp(`data-level-mode="${id}"`));
+  for (const id of ['presidency', 'vault']) assert.match(html, new RegExp(`data-level-mode="${id}"`));
+  assert.doesNotMatch(html, /data-level-mode="city"/, 'Cidade escondida enquanto o modo esta desligado');
   assert.match(html, /data-level-mode="vault" aria-pressed="true"/, 'the current mode is selected');
   assert.match(html, /Vault <small>\(atual\)/);
   assert.match(html, /data-action="close-levels"/);
@@ -234,7 +235,7 @@ test('the track lists all 60 levels with the prize of each, in the chosen mode',
   assert.match(presidencyHtml, /Caixa nacional/);
   assert.doesNotMatch(presidencyHtml, /Sucata \+/);
   assert.match(presidencyHtml, /data-level-mode="presidency" aria-pressed="true"/);
-  assert.match(levelTrackView(atLevel(vault(), 14), 'city'), /Água \+/);
+  assert.match(levelTrackView(atLevel(vault(), 14), 'city'), /data-level-mode="vault" aria-pressed="true"/, 'trilha da Cidade escondida: cai no modo atual (as recompensas dela continuam em levels.js)');
   assert.match(levelTrackView(vault(), 'nonsense'), /data-level-mode="vault" aria-pressed="true"/, 'an unknown mode falls back to the current one');
   assert.doesNotMatch(levelTrackView(atLevel(vault(), 30)), /faltam/);
 });

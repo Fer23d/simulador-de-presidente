@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState, trocarDeModo } from '../src/core/game-state.js';
-import { MODES } from '../src/core/mode_switch.js';
+import { ALL_MODES } from '../src/core/mode_switch.js';
 import { MODE_INTROS, MODE_INTRO_OFF_PREF, getModeIntro, modeIntroEnabled } from '../src/core/mode_intro.js';
 import { modeIntroView } from '../src/ui/mode_intro_ui.js';
 import { modeSwitchBar } from '../src/ui/mode_switch_ui.js';
 
 test('todo modo tem explicacao com objetivo, passos e dica', () => {
-  for (const mode of MODES) {
+  for (const mode of ALL_MODES) {
     const intro = getModeIntro(mode.id);
     assert.ok(intro, `modo ${mode.id} sem explicacao`);
     assert.ok(intro.goal.length > 20 && intro.tip.length > 20);
@@ -15,7 +15,7 @@ test('todo modo tem explicacao com objetivo, passos e dica', () => {
     assert.ok(intro.steps.every(([title, text]) => title && text.length > 20));
   }
   assert.equal(getModeIntro('nada'), null);
-  assert.equal(Object.keys(MODE_INTROS).length, MODES.length);
+  assert.equal(Object.keys(MODE_INTROS).length, ALL_MODES.length, 'a explicacao da Cidade fica guardada');
 });
 
 test('preferencia de nao mostrar mais e respeitada', () => {
