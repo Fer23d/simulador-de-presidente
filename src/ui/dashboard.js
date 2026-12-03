@@ -20,6 +20,7 @@ import { modeSwitchBar, modeSwitchButtons, modeSwitchRow } from './mode_switch_u
 import { clearSlot, readSlots, savedModeIds, saveToSlots, writeSlots } from '../core/mode_slots.js';
 import { MODE_INTRO_OFF_PREF, modeIntroEnabled } from '../core/mode_intro.js';
 import { mountModeIntro } from './mode_intro_ui.js';
+import { createAssetPrefetcher } from '../core/asset_prefetch.js';
 import { QUALITY_LEVELS, SCALE_MAX, SCALE_MIN, SCALE_STEP, normalizeImageSettings } from '../core/image_settings.js';
 import { RANKING_KEY, addRankingEntry, computeScore, makeRankingEntry, normalizeRanking } from '../core/score.js';
 import { LEVEL_NAMES, OPS, canInstallAgain, getInstallStatus, getIntel, getLevel as getSpyLevel, getOpStatus, listNetworks } from '../core/spy_network.js';
@@ -2193,6 +2194,10 @@ export function mountDashboard(root) {
   };
   let state = localCityPreview ? createLocalCityPreview() : loadState();
   let savedBeforeOnline = null;
+  // Imagens do Vault: no War nao entram na tela de abertura; chegam em segundo plano, ao abrir MODOS ou ao trocar de modo.
+  const assetPrefetch = createAssetPrefetcher(Object.values(DEFAULT_ASSETS));
+  // Comeca alguns segundos depois que o jogador chega ao menu (ou entra direto na partida), nunca durante a abertura.
+  const prefetchSoon = () => window.setTimeout(() => assetPrefetch.start(), 4000);
   const modeIntro = mountModeIntro({ isOff: () => !modeIntroEnabled(readUiPrefs()), setOff: (off) => writeUiPref(MODE_INTRO_OFF_PREF, off) });
   let onlineSession = null;
   let onlineGeneration = 0;
@@ -2506,7 +2511,8 @@ export function mountDashboard(root) {
     } else if (titleView === 'story') {
       const scenes = getStoryScenes(language, state.playerProfile?.name);
       titleScreen.innerHTML = storyOnboardingView({ language, scene: scenes[Math.min(storyIndex, scenes.length - 1)], replay: storyReplay });
-    } else titleScreen.innerHTML = titleScreenView({ view: titleView, hasSave: hadSave, audio: audio.settings, tutorialEnabled: tutorial.enabled, currentMode: getGameMode(state), savedModes: savedModeIds(readSlots()) });
+    } else if (titleView === 'modes') assetPrefetch.start();
+    if (!['boot', 'profile', 'story'].includes(titleView)) titleScreen.innerHTML = titleScreenView({ view: titleView, hasSave: hadSave, audio: audio.settings, tutorialEnabled: tutorial.enabled, currentMode: getGameMode(state), savedModes: savedModeIds(readSlots()) });
     titleScreen.querySelector('[autofocus]')?.focus();
     if (viewChanged || titleAshFrame === null) animateTitleAsh();
     audio.setMood('vault_night');
@@ -2514,6 +2520,7 @@ export function mountDashboard(root) {
 
   function closeTitle() {
     titleOpen = false;
+    prefetchSoon();
     updateLevelTab();
     renderTitle();
     syncAudioMood();
@@ -2543,7 +2550,8 @@ export function mountDashboard(root) {
     bootStarted = true;
     const language = uiLanguage();
     const tips = getBootTips(language);
-    const urls = Object.values(DEFAULT_ASSETS);
+    // No War a abertura espera so a capa; Vault e Cidade precisam das imagens do abrigo ja na abertura.
+    const urls = getGameMode(state) === 'presidency' ? [DEFAULT_ASSETS.cover_art] : Object.values(DEFAULT_ASSETS);
     let loaded = 0;
     const started = performance.now();
     const settle = () => { loaded += 1; };
@@ -2584,6 +2592,7 @@ export function mountDashboard(root) {
     if (onlineInfo?.status === 'invite') { closeTitle(); return; }
     titleView = 'main';
     renderTitle();
+    prefetchSoon();
   }
 
   function startNewGame() {
@@ -2844,17 +2853,18 @@ export function mountDashboard(root) {
   let fortPanelOpen = false;
   // Arte do forte e sprite dos guardas: o mesmo conjunto aparece na superfície,
   // na prévia de gestão e no relatório de batalha.
-  const soldierSheet = typeof Image === 'function' ? Object.assign(new Image(), { src: DEFAULT_ASSETS.npc_walk_sheet }) : null;
-  const soldierImage = () => (soldierSheet?.complete && soldierSheet.naturalWidth ? soldierSheet : null);
-  const fortSheet = typeof Image === 'function' ? Object.assign(new Image(), { src: DEFAULT_ASSETS.surface_fort }) : null;
-  const fortImage = () => (fortSheet?.complete && fortSheet.naturalWidth ? fortSheet : null);
-  const sceneryImages = {};
-  if (typeof Image === 'function') {
-    for (const [key, src] of Object.entries({ sky: DEFAULT_ASSETS.bg_sky, mountains: DEFAULT_ASSETS.bg_mountains, ground: DEFAULT_ASSETS.fg_wasteland })) {
-      sceneryImages[key] = Object.assign(new Image(), { src });
-    }
-  }
-  const scenery = () => (Object.keys(sceneryImages).length && Object.values(sceneryImages).every((image) => image.complete && image.naturalWidth) ? sceneryImages : null);
+  // Criadas na primeira vez que alguem pede (so no Vault), nao ao abrir o jogo.
+  const makeImage = (src) => (typeof Image === 'function' ? Object.assign(new Image(), { src }) : null);
+  let soldierSheet = null;
+  let fortSheet = null;
+  let sceneryImages = null;
+  const soldierImage = () => { soldierSheet ??= makeImage(DEFAULT_ASSETS.npc_walk_sheet); return soldierSheet?.complete && soldierSheet.naturalWidth ? soldierSheet : null; };
+  const fortImage = () => { fortSheet ??= makeImage(DEFAULT_ASSETS.surface_fort); return fortSheet?.complete && fortSheet.naturalWidth ? fortSheet : null; };
+  const scenery = () => {
+    if (typeof Image !== 'function') return null;
+    sceneryImages ??= { sky: makeImage(DEFAULT_ASSETS.bg_sky), mountains: makeImage(DEFAULT_ASSETS.bg_mountains), ground: makeImage(DEFAULT_ASSETS.fg_wasteland) };
+    return Object.values(sceneryImages).every((image) => image.complete && image.naturalWidth) ? sceneryImages : null;
+  };
   let raidAnimation = null;
 
   function animateFortPreview() {
@@ -3396,6 +3406,7 @@ export function mountDashboard(root) {
     const done = normalizeModesDone(readUiPrefs()[MODES_DONE_PREF]);
     if (!MODES.some((item) => item.id === mode) || !canSwitchMode(state, done)) return;
     recordModeDone(state);
+    assetPrefetch.start();
     let slots = saveToSlots(readSlots(), state);
     const resumable = !fresh && slots[mode];
     if (confirmFirst && typeof window !== 'undefined' && typeof window.confirm === 'function') {
